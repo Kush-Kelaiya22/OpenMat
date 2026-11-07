@@ -1,0 +1,196 @@
+#include <gtest/gtest.h>
+#include "openmat/types.hpp"
+#include "openmat/buffer.hpp"
+#include "openmat/array.hpp"
+#include "openmat/value.hpp"
+#include "openmat/session.hpp"
+#include "openmat/version.hpp"
+#include "openmat/backend.hpp"
+
+using namespace openmat;
+
+TEST(OpenMatCore, Version) {
+  EXPECT_FALSE(version().empty());
+  EXPECT_EQ(version(), "0.1.0-alpha");
+}
+
+TEST(OpenMatDims, BasicDimensions) {
+  Dims d1(3, 4);
+  EXPECT_EQ(d1.rows(), 3);
+  EXPECT_EQ(d1.cols(), 4);
+  EXPECT_EQ(d1.numel(), 12);
+  EXPECT_EQ(d1.toString(), "3x4");
+  EXPECT_TRUE(d1.isMatrix());
+  EXPECT_FALSE(d1.isVector());
+  EXPECT_FALSE(d1.isScalar());
+
+  // Trailing singletons trimmed past 2D
+  Dims d2({2, 3, 1, 1});
+  EXPECT_EQ(d2.ndims(), 2);
+  EXPECT_EQ(d2.rows(), 2);
+  EXPECT_EQ(d2.cols(), 3);
+
+  // Scalar is 1x1
+  Dims dScalar(1, 1);
+  EXPECT_TRUE(dScalar.isScalar());
+  EXPECT_EQ(dScalar.numel(), 1);
+}
+
+TEST(OpenMatDims, SubscriptAndLinearIndexing) {
+  Dims d(3, 4);
+  // Column-major: index = row + col * rows
+  EXPECT_EQ(d.subToInd({0, 0}), 0);
+  EXPECT_EQ(d.subToInd({1, 0}), 1);
+  EXPECT_EQ(d.subToInd({2, 0}), 2);
+  EXPECT_EQ(d.subToInd({0, 1}), 3);
+  EXPECT_EQ(d.subToInd({2, 3}), 11);
+
+  auto subs = d.indToSub(11);
+  ASSERT_EQ(subs.size(), 2);
+  EXPECT_EQ(subs[0], 2);
+  EXPECT_EQ(subs[1], 3);
+}
+
+TEST(OpenMatBuffer, AllocateAndClone) {
+  Buffer buf(64);
+  EXPECT_EQ(buf.sizeBytes(), 64);
+  EXPECT_NE(buf.data(), nullptr);
+
+  auto cloneBuf = buf.clone();
+  EXPECT_EQ(cloneBuf->sizeBytes(), 64);
+  EXPECT_NE(cloneBuf->data(), buf.data());
+}
+
+TEST(OpenMatArray, ZerosOnesEye) {
+  Array z = Array::zeros(Dims(2, 3));
+  EXPECT_EQ(z.rows(), 2);
+  EXPECT_EQ(z.cols(), 3);
+  EXPECT_EQ(z.numel(), 6);
+  for (size_t i = 0; i < z.numel(); ++i) {
+    EXPECT_DOUBLE_EQ(z.getScalar(i), 0.0);
+  }
+
+  Array o = Array::ones(Dims(3, 2));
+  for (size_t i = 0; i < o.numel(); ++i) {
+    EXPECT_DOUBLE_EQ(o.getScalar(i), 1.0);
+  }
+
+  Array eye3 = Array::eye(3);
+  EXPECT_EQ(eye3.rows(), 3);
+  EXPECT_EQ(eye3.cols(), 3);
+  for (size_t r = 0; r < 3; ++r) {
+    for (size_t c = 0; c < 3; ++c) {
+      EXPECT_DOUBLE_EQ(eye3.get(r, c), (r == c ? 1.0 : 0.0));
+    }
+  }
+}
+
+TEST(OpenMatArray, LinspaceAndColon) {
+  Array ls = Array::linspace(0, 10, 5);
+  EXPECT_EQ(ls.numel(), 5);
+  EXPECT_DOUBLE_EQ(ls.getScalar(0), 0.0);
+  EXPECT_DOUBLE_EQ(ls.getScalar(1), 2.5);
+  EXPECT_DOUBLE_EQ(ls.getScalar(2), 5.0);
+  EXPECT_DOUBLE_EQ(ls.getScalar(3), 7.5);
+  EXPECT_DOUBLE_EQ(ls.getScalar(4), 10.0);
+
+  Array cl = Array::colon(1, 2, 7); // [1, 3, 5, 7]
+  EXPECT_EQ(cl.numel(), 4);
+  EXPECT_DOUBLE_EQ(cl.getScalar(0), 1.0);
+  EXPECT_DOUBLE_EQ(cl.getScalar(1), 3.0);
+  EXPECT_DOUBLE_EQ(cl.getScalar(2), 5.0);
+  EXPECT_DOUBLE_EQ(cl.getScalar(3), 7.0);
+}
+
+TEST(OpenMatArray, TransposeAndCopyOnWrite) {
+  Array a(Dims(2, 3));
+  a.set(0, 0, 1); a.set(0, 1, 2); a.set(0, 2, 3);
+  a.set(1, 0, 4); a.set(1, 1, 5); a.set(1, 2, 6);
+
+  Array at = a.transpose();
+  EXPECT_EQ(at.rows(), 3);
+  EXPECT_EQ(at.cols(), 2);
+  EXPECT_DOUBLE_EQ(at.get(0, 0), 1);
+  EXPECT_DOUBLE_EQ(at.get(1, 0), 2);
+  EXPECT_DOUBLE_EQ(at.get(2, 0), 3);
+  EXPECT_DOUBLE_EQ(at.get(0, 1), 4);
+  EXPECT_DOUBLE_EQ(at.get(1, 1), 5);
+  EXPECT_DOUBLE_EQ(at.get(2, 1), 6);
+
+  // COW test
+  Array b = a; // shallow copy shares buffer
+  b.set(0, 0, 999.0); // should detach and not affect 'a'
+  EXPECT_DOUBLE_EQ(b.get(0, 0), 999.0);
+  EXPECT_DOUBLE_EQ(a.get(0, 0), 1.0);
+}
+
+TEST(OpenMatValue, LinearAlgebra) {
+  // A = [4, 1; 2, 3]
+  Array arrA(Dims(2, 2));
+  arrA.set(0, 0, 4); arrA.set(0, 1, 1);
+  arrA.set(1, 0, 2); arrA.set(1, 1, 3);
+  Value A(arrA);
+
+  // det(A) = 4*3 - 1*2 = 10
+  EXPECT_NEAR(Value::det(A), 10.0, 1e-9);
+
+  // rank(A) = 2
+  EXPECT_EQ(Value::rank(A), 2);
+
+  // inv(A) * A == I
+  Value invA = Value::inv(A);
+  Value identity = Value::mtimes(invA, A);
+  EXPECT_NEAR(identity.asArray().get(0, 0), 1.0, 1e-9);
+  EXPECT_NEAR(identity.asArray().get(0, 1), 0.0, 1e-9);
+  EXPECT_NEAR(identity.asArray().get(1, 0), 0.0, 1e-9);
+  EXPECT_NEAR(identity.asArray().get(1, 1), 1.0, 1e-9);
+
+  // Solve A \ b
+  Array arrB(Dims(2, 1));
+  arrB.set(0, 0, 10);
+  arrB.set(1, 0, 10);
+  Value b(arrB);
+
+  Value x = Value::solve(A, b);
+  // Verify A * x == b
+  Value Ax = Value::mtimes(A, x);
+  EXPECT_NEAR(Ax.asArray().get(0, 0), 10.0, 1e-9);
+  EXPECT_NEAR(Ax.asArray().get(1, 0), 10.0, 1e-9);
+}
+
+TEST(OpenMatSession, ExecutionAndWorkspace) {
+  Session s;
+
+  // Scalar arithmetic
+  auto r1 = s.eval("x = 5 + 3 * 2;");
+  EXPECT_TRUE(r1.ok);
+  EXPECT_TRUE(s.hasVariable("x"));
+  EXPECT_DOUBLE_EQ(s.getVariable("x").toDouble(), 11.0);
+
+  // Matrix creation
+  auto r2 = s.eval("M = [1, 2; 3, 4]");
+  EXPECT_TRUE(r2.ok);
+  EXPECT_TRUE(s.hasVariable("M"));
+  Value M = s.getVariable("M");
+  EXPECT_EQ(M.dims().rows(), 2);
+  EXPECT_EQ(M.dims().cols(), 2);
+  EXPECT_DOUBLE_EQ(M.asArray().get(0, 0), 1.0);
+  EXPECT_DOUBLE_EQ(M.asArray().get(0, 1), 2.0);
+  EXPECT_DOUBLE_EQ(M.asArray().get(1, 0), 3.0);
+  EXPECT_DOUBLE_EQ(M.asArray().get(1, 1), 4.0);
+
+  // Matrix operations
+  auto r3 = s.eval("d = det(M)");
+  EXPECT_TRUE(r3.ok);
+  EXPECT_NEAR(s.getVariable("d").toDouble(), -2.0, 1e-9);
+
+  // Default ans
+  auto r4 = s.eval("100 * 2");
+  EXPECT_TRUE(r4.ok);
+  EXPECT_TRUE(s.hasVariable("ans"));
+  EXPECT_DOUBLE_EQ(s.getVariable("ans").toDouble(), 200.0);
+
+  // whos table
+  auto vars = s.getWorkspaceVariables();
+  EXPECT_GE(vars.size(), 4); // pi, eps, x, M, d, ans
+}

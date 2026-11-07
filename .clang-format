@@ -1,0 +1,12 @@
+BasedOnStyle: Google
+ColumnLimit: 110
+IndentWidth: 2
+TabWidth: 2
+UseTab: Never
+Standard: Latest
+AccessModifierOffset: -2
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: false
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup

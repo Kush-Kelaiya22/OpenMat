@@ -1,0 +1,15 @@
+build/
+out/
+.vs/
+.vscode/
+*.user
+openmat_layout.ini
+compile_commands.json
+*.log
+*.tmp
+*.o
+*.obj
+*.exe
+*.dll
+*.lib
+*.pdb
