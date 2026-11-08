@@ -146,6 +146,9 @@ bool FontManager::updateFontIfNeeded() {
   ImGui_ImplOpenGL3_DestroyDeviceObjects();
   ImGui_ImplOpenGL3_CreateDeviceObjects();
 
+  // Free raw TTF file memory buffers from CPU RAM once GPU texture is created
+  io.Fonts->ClearInputData();
+
   appliedIndex_ = selectedIndex_;
   appliedSize_ = fontSize_;
   dirty_ = false;

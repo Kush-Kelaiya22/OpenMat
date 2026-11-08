@@ -37,7 +37,7 @@ int runScript(openmat::Session& session, const std::string& filename) {
 int main(int argc, char** argv) {
   openmat::Session session;
 
-  if (argc >= 3 && std::string(argv[1]) == "-r") {
+  if (argc >= 3 && (std::string(argv[1]) == "-r" || std::string(argv[1]) == "-e")) {
     auto res = session.eval(argv[2]);
     (res.ok ? std::cout : std::cerr) << res.output;
     return res.ok ? 0 : 1;

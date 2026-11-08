@@ -70,8 +70,8 @@ private:
   bool firstLayout_ = true;
   bool showSettings_ = false;
   bool showHelpModal_ = false;
-  bool figure2dOpen_ = true;
-  bool figure3dOpen_ = false; // Opens when 3D plot is requested
+  bool figure2dOpen_ = false; // Closed by default on launch
+  bool figure3dOpen_ = false; // Closed by default on launch
 
   // File Dialog State
   bool showOpenFileModal_ = false;

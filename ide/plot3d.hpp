@@ -19,7 +19,9 @@ enum class Colormap {
   Hot,
   Cool,
   Plasma,
-  Turbo
+  Turbo,
+  Desmos,
+  DesmosSunset
 };
 
 struct SurfaceData {
@@ -81,7 +83,12 @@ public:
   bool showColorbar = true;
   bool showTriad = true;
   bool showGrid = true;
-  bool showBox = true;
+  bool showBox = false;         // Default to clean open Desmos style instead of closed box
+  bool desmosStyleAxes = true;  // Desmos 3D origin axes + 3D coordinate numbers + ground disc
+  bool dualToneShading = true;  // Desmos 3D dual-tone (underside) shading
+  bool specularGloss = true;    // Desmos 3D silky specular highlight
+  bool showMeshOverlay = true;  // Desmos 3D contour lines on surface
+  float surfaceAlpha = 0.95f;   // Desmos 3D surface opacity (0.2 to 1.0)
   bool holdState = false;
   float zScale = 1.0f;          // Vertical exaggeration (0.1x to 5.0x)
   float lightAzimuth = 45.0f;   // degrees
@@ -100,13 +107,23 @@ public:
   void clearDataTip()     { showDataTip_ = false; isTipPinned_ = false; }
 
 private:
-  ImU32 getColorForHeight(double normalized, float lightingFactor = 1.0f) const;
+  ImU32 getColorForHeight(double normalized, float lightingFactor = 1.0f, bool isBackface = false, float spec = 0.0f) const;
   ImVec2 project(float x, float y, float z, ImVec2 center, float scale) const;
   void drawGridAndBox(ImDrawList* drawList, ImVec2 center, float scale,
                       float minX, float maxX, float minY, float maxY, float minZ, float maxZ);
+  void drawDesmosAxesAndGrid(ImDrawList* drawList, ImVec2 center, float scale,
+                             float minX, float maxX, float minY, float maxY, float minZ, float maxZ);
   void drawColorbar(ImDrawList* drawList, ImVec2 canvasPos, ImVec2 canvasSize, double minZ, double maxZ);
   void drawOrientationTriad(ImDrawList* drawList, ImVec2 canvasPos, ImVec2 canvasSize);
   void inspectNearestVertex(ImVec2 mousePos, ImVec2 center, float scale);
+
+  struct Quad3D {
+    ImVec2 p0, p1, p2, p3;
+    float depth;
+    ImU32 color;
+    bool isBackface = false;
+  };
+  std::vector<Quad3D> quadsCache_;
 
   SurfaceData surface_;
   std::vector<Curve3D> curves_;

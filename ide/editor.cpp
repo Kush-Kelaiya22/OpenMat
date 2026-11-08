@@ -8,53 +8,53 @@ namespace {
 
 TextEditor::Palette createMatlabDarkPalette() {
   TextEditor::Palette p;
-  p[(size_t)TextEditor::PaletteIndex::Default]                 = 0xFFE0E0E0; // Bright crisp text (#E0E0E0)
-  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = 0xFFD69C56; // MATLAB Blue (#569CD6)
-  p[(size_t)TextEditor::PaletteIndex::Number]                  = 0xFFB5CEA8; // Sage Green (#B5CEA8)
-  p[(size_t)TextEditor::PaletteIndex::String]                  = 0xFFCE9178; // Warm Amber Coral (#CE9178)
-  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = 0xFFD7BA7D; // Golden Amber (#D7BA7D)
-  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = 0xFFD4D4D4; // Clean silver gray (#D4D4D4)
-  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = 0xFF9CDCFE; // Light blue
-  p[(size_t)TextEditor::PaletteIndex::Identifier]              = 0xFFE0E0E0; // Variable names
-  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = 0xFF4EC9B0; // Built-in functions Cyan/Teal (#4EC9B0)
-  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = 0xFFC586C0; // Magenta / Purple
-  p[(size_t)TextEditor::PaletteIndex::Comment]                 = 0xFF6A9955; // Vibrant Forest Green (#6A9955)
-  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = 0xFF6A9955; // Vibrant Forest Green (#6A9955)
-  p[(size_t)TextEditor::PaletteIndex::Background]              = 0xFF1E1E1E; // Match IDE dark (#1E1E1E)
-  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = 0xFFFFFFFF; // Pure white cursor
-  p[(size_t)TextEditor::PaletteIndex::Selection]               = 0x60264F78; // Translucent VS Blue selection
-  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = 0x800020FF; // Red error highlight
-  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = 0x80F08000; // Orange breakpoint
-  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = 0xFF858585; // Clean gray line numbers
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = 0x20FFFFFF; // Subtle line highlight
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = 0x10FFFFFF;
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = 0x30FFFFFF;
+  p[(size_t)TextEditor::PaletteIndex::Default]                 = IM_COL32(235, 240, 248, 255); // Crisp bright silver-white
+  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = IM_COL32(86, 175, 255, 255);  // Electric Blue (#56AFFF)
+  p[(size_t)TextEditor::PaletteIndex::Number]                  = IM_COL32(255, 185, 75, 255);  // Radiant Amber Gold (#FFB94B)
+  p[(size_t)TextEditor::PaletteIndex::String]                  = IM_COL32(255, 130, 115, 255); // Warm Peach Coral (#FF8273)
+  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = IM_COL32(255, 200, 130, 255); // Golden Sand
+  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = IM_COL32(195, 205, 220, 255); // Ice Platinum Gray
+  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = IM_COL32(215, 130, 255, 255); // Vibrant Orchid
+  p[(size_t)TextEditor::PaletteIndex::Identifier]              = IM_COL32(235, 240, 248, 255); // Clean bright text
+  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = IM_COL32(50, 230, 205, 255);  // Electric Mint Cyan (#32E6CD)
+  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = IM_COL32(215, 130, 255, 255); // Orchid
+  p[(size_t)TextEditor::PaletteIndex::Comment]                 = IM_COL32(115, 205, 105, 255); // Vibrant Leaf Green (#73CD69)
+  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = IM_COL32(115, 205, 105, 255); // Vibrant Leaf Green (#73CD69)
+  p[(size_t)TextEditor::PaletteIndex::Background]              = IM_COL32(22, 24, 28, 255);    // Modern Slate Dark (#16181C)
+  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = IM_COL32(255, 255, 255, 255); // Pure white
+  p[(size_t)TextEditor::PaletteIndex::Selection]               = IM_COL32(40, 100, 185, 150);  // Translucent Sapphire
+  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = IM_COL32(255, 60, 60, 190);   // Red
+  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = IM_COL32(255, 80, 30, 230);   // Vivid Orange-Red
+  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = IM_COL32(115, 128, 148, 255); // Clean Slate Gray
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = IM_COL32(255, 255, 255, 18);  // Subtle highlight
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(255, 255, 255, 10);
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = IM_COL32(255, 255, 255, 38);
   return p;
 }
 
 TextEditor::Palette createMatlabLightPalette() {
   TextEditor::Palette p;
-  p[(size_t)TextEditor::PaletteIndex::Default]                 = 0xFF1A1A1A; // Dark charcoal text
-  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = 0xFFB00000; // MATLAB dark blue/red
-  p[(size_t)TextEditor::PaletteIndex::Number]                  = 0xFF006600; // Deep green
-  p[(size_t)TextEditor::PaletteIndex::String]                  = 0xFF8820A0; // Purple/magenta string
-  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = 0xFF8820A0;
-  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = 0xFF222222;
-  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = 0xFF005080;
-  p[(size_t)TextEditor::PaletteIndex::Identifier]              = 0xFF1A1A1A;
-  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = 0xFF0050A0; // Blue builtins
-  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = 0xFFA02080;
-  p[(size_t)TextEditor::PaletteIndex::Comment]                 = 0xFF227722; // Green comment
-  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = 0xFF227722;
-  p[(size_t)TextEditor::PaletteIndex::Background]              = 0xFFFCFCFC; // Clean white
-  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = 0xFF000000;
-  p[(size_t)TextEditor::PaletteIndex::Selection]               = 0x60A0C0E0;
-  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = 0x800000FF;
-  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = 0x80F08000;
-  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = 0xFF888888;
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = 0x10000000;
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = 0x08000000;
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = 0x20000000;
+  p[(size_t)TextEditor::PaletteIndex::Default]                 = IM_COL32(32, 38, 48, 255);    // Deep charcoal text
+  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = IM_COL32(0, 95, 225, 255);    // Vibrant Royal Blue (#005FE1)
+  p[(size_t)TextEditor::PaletteIndex::Number]                  = IM_COL32(18, 135, 65, 255);   // Emerald Jade
+  p[(size_t)TextEditor::PaletteIndex::String]                  = IM_COL32(200, 35, 35, 255);   // Rich Crimson
+  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = IM_COL32(200, 35, 35, 255);
+  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = IM_COL32(45, 55, 70, 255);    // Deep slate
+  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = IM_COL32(140, 45, 185, 255);  // Royal Violet
+  p[(size_t)TextEditor::PaletteIndex::Identifier]              = IM_COL32(32, 38, 48, 255);
+  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = IM_COL32(0, 115, 160, 255);   // Teal Cyan Built-in
+  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = IM_COL32(140, 45, 185, 255);
+  p[(size_t)TextEditor::PaletteIndex::Comment]                 = IM_COL32(34, 140, 55, 255);   // Classic Forest Green
+  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = IM_COL32(34, 140, 55, 255);
+  p[(size_t)TextEditor::PaletteIndex::Background]              = IM_COL32(255, 255, 255, 255); // Clean white
+  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = IM_COL32(0, 0, 0, 255);       // Pure black
+  p[(size_t)TextEditor::PaletteIndex::Selection]               = IM_COL32(175, 215, 255, 140); // Soft sky blue
+  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = IM_COL32(255, 0, 0, 190);
+  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = IM_COL32(230, 50, 30, 230);
+  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = IM_COL32(125, 135, 150, 255);
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = IM_COL32(0, 0, 0, 12);
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(0, 0, 0, 6);
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = IM_COL32(0, 0, 0, 25);
   return p;
 }
 
@@ -115,7 +115,7 @@ TextEditor::LanguageDefinition createMatlabDefinition() {
       "[a-zA-Z_][a-zA-Z0-9_]*", TextEditor::PaletteIndex::Identifier));
 
   lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
-      "[\\[\\]\\{\\}\\!\\%\\^\\&\\*\\(\\)\\-\\+\\=\\~\\|\\<\\>\\?\\/\\;\\,\\.\\:\\'\\@]", TextEditor::PaletteIndex::Punctuation));
+      "[\\[\\]\\{\\}\\!\\^\\&\\*\\(\\)\\-\\+\\=\\~\\|\\<\\>\\?\\/\\;\\,\\.\\:\\@]", TextEditor::PaletteIndex::Punctuation));
 
   lang.mSingleLineComment = "%";
   lang.mCommentStart = "%{";

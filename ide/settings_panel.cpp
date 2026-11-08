@@ -195,13 +195,18 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
         ImGui::SameLine(220.0f);
         ImGui::Checkbox("Show Value Colorbar", &plot3d.showColorbar);
 
+        ImGui::Checkbox("Desmos 3D Origin Axes & Ticks", &plot3d.desmosStyleAxes);
+        ImGui::SameLine(250.0f);
+        ImGui::Checkbox("Desmos Specular Gloss", &plot3d.specularGloss);
+
         int cmapIdx = static_cast<int>(plot3d.colormap);
-        const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot", "Cool", "Plasma", "Turbo"};
-        if (ImGui::Combo("3D Colormap", &cmapIdx, cmapNames, 7)) {
+        const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot", "Cool", "Plasma", "Turbo", "Desmos", "Desmos Sunset"};
+        if (ImGui::Combo("3D Colormap", &cmapIdx, cmapNames, 9)) {
           plot3d.colormap = static_cast<Colormap>(cmapIdx);
         }
 
         ImGui::SliderFloat("3D Vertical Exaggeration (Z-Scale)", &plot3d.zScale, 0.2f, 3.0f, "%.1fx");
+        ImGui::SliderFloat("Surface Opacity (Alpha)", &plot3d.surfaceAlpha, 0.3f, 1.0f, "%.2f");
 
         ImGui::EndTabItem();
       }

@@ -13,6 +13,7 @@ constexpr float DEG_TO_RAD = 3.14159265358979323846f / 180.0f;
 } // namespace
 
 Plot3D::Plot3D() {
+  colormap = Colormap::Desmos;
   resetView();
 }
 
@@ -61,18 +62,21 @@ void Plot3D::addVector(const std::string& name, float u, float v, float w, float
 
 void Plot3D::clearCurves() {
   curves_.clear();
+  curves_.shrink_to_fit();
 }
 
 void Plot3D::clearVectors() {
   vectors_.clear();
+  vectors_.shrink_to_fit();
 }
 
 void Plot3D::clearSurface() {
   surface_.rows = 0;
   surface_.cols = 0;
-  surface_.X.clear();
-  surface_.Y.clear();
-  surface_.Z.clear();
+  surface_.X.clear(); surface_.X.shrink_to_fit();
+  surface_.Y.clear(); surface_.Y.shrink_to_fit();
+  surface_.Z.clear(); surface_.Z.shrink_to_fit();
+  quadsCache_.clear(); quadsCache_.shrink_to_fit();
 }
 
 void Plot3D::clearAll() {
@@ -80,6 +84,7 @@ void Plot3D::clearAll() {
   clearCurves();
   clearVectors();
   showDataTip_ = false;
+  isTipPinned_ = false;
 }
 
 void Plot3D::generatePeaks(size_t n) {
@@ -117,11 +122,41 @@ void Plot3D::generatePeaks(size_t n) {
   showDataTip_ = false;
 }
 
-ImU32 Plot3D::getColorForHeight(double t, float lightingFactor) const {
+ImU32 Plot3D::getColorForHeight(double t, float lightingFactor, bool isBackface, float spec) const {
   t = std::clamp(t, 0.0, 1.0);
   float r = 0, g = 0, b = 0;
 
   switch (colormap) {
+    case Colormap::Desmos: {
+      // Desmos 3D Signature: Deep Navy -> Royal Blue -> Aqua Cyan -> Mint Emerald
+      if (t < 0.5) {
+        float f = (float)(t / 0.5);
+        r = 0.08f * (1.0f - f) + 0.04f * f;
+        g = 0.22f * (1.0f - f) + 0.72f * f;
+        b = 0.85f * (1.0f - f) + 0.95f * f;
+      } else {
+        float f = (float)((t - 0.5) / 0.5);
+        r = 0.04f * (1.0f - f) + 0.30f * f;
+        g = 0.72f * (1.0f - f) + 0.95f * f;
+        b = 0.95f * (1.0f - f) + 0.65f * f;
+      }
+      break;
+    }
+    case Colormap::DesmosSunset: {
+      // Desmos 3D Sunset: Deep Violet -> Vibrant Coral Pink -> Radiant Amber Gold
+      if (t < 0.5) {
+        float f = (float)(t / 0.5);
+        r = 0.35f * (1.0f - f) + 0.94f * f;
+        g = 0.08f * (1.0f - f) + 0.22f * f;
+        b = 0.55f * (1.0f - f) + 0.45f * f;
+      } else {
+        float f = (float)((t - 0.5) / 0.5);
+        r = 0.94f * (1.0f - f) + 1.00f * f;
+        g = 0.22f * (1.0f - f) + 0.86f * f;
+        b = 0.45f * (1.0f - f) + 0.16f * f;
+      }
+      break;
+    }
     case Colormap::Jet: {
       r = std::clamp(1.5f - std::abs(4.0f * (float)t - 3.0f), 0.0f, 1.0f);
       g = std::clamp(1.5f - std::abs(4.0f * (float)t - 2.0f), 0.0f, 1.0f);
@@ -181,11 +216,19 @@ ImU32 Plot3D::getColorForHeight(double t, float lightingFactor) const {
     }
   }
 
-  r = std::clamp(r * lightingFactor, 0.0f, 1.0f);
-  g = std::clamp(g * lightingFactor, 0.0f, 1.0f);
-  b = std::clamp(b * lightingFactor, 0.0f, 1.0f);
+  // Desmos 3D dual-tone: distinct underside shading for back-facing surface normals
+  if (dualToneShading && isBackface) {
+    r = r * 0.40f + 0.14f;
+    g = g * 0.40f + 0.10f;
+    b = b * 0.60f + 0.32f;
+  }
 
-  return IM_COL32((int)(r * 255), (int)(g * 255), (int)(b * 255), 255);
+  r = std::clamp(r * lightingFactor + spec, 0.0f, 1.0f);
+  g = std::clamp(g * lightingFactor + spec, 0.0f, 1.0f);
+  b = std::clamp(b * lightingFactor + spec, 0.0f, 1.0f);
+  int a = std::clamp((int)(surfaceAlpha * 255.0f), 10, 255);
+
+  return IM_COL32((int)(r * 255), (int)(g * 255), (int)(b * 255), a);
 }
 
 ImVec2 Plot3D::project(float x, float y, float z, ImVec2 center, float scale) const {
@@ -319,6 +362,157 @@ void Plot3D::drawGridAndBox(ImDrawList* drawList, ImVec2 center, float scale,
   drawList->AddText(ImVec2(axZ.x + 4.0f, axZ.y - 6.0f), IM_COL32(75, 160, 245, 255), "+Z");
 }
 
+void Plot3D::drawDesmosAxesAndGrid(ImDrawList* drawList, ImVec2 center, float scale,
+                                   float minX, float maxX, float minY, float maxY, float minZ, float maxZ) {
+  float maxXY = std::max({std::abs(minX), std::abs(maxX), std::abs(minY), std::abs(maxY), 3.0f});
+  float axisLen = maxXY * 1.25f;
+  float maxZAbs = std::max({std::abs(minZ), std::abs(maxZ), 3.0f}) * 1.25f;
+
+  // 1. Soft Circular Ground Disc at Z = 0 (Desmos 3D Signature)
+  if (showGrid) {
+    ImU32 discBg = isDark_ ? IM_COL32(22, 25, 33, 70) : IM_COL32(235, 238, 245, 90);
+    ImU32 ringCol = isDark_ ? IM_COL32(70, 80, 105, 55) : IM_COL32(170, 180, 200, 80);
+    ImU32 gridLineCol = isDark_ ? IM_COL32(65, 75, 95, 45) : IM_COL32(180, 190, 205, 65);
+
+    // Subtle background circle at Z = 0
+    const int segs = 48;
+    std::vector<ImVec2> discPts(segs);
+    for (int i = 0; i < segs; ++i) {
+      float theta = (float)i * 2.0f * 3.14159265f / segs;
+      discPts[i] = project(axisLen * std::cos(theta), axisLen * std::sin(theta), 0.0f, center, scale);
+    }
+    drawList->AddConvexPolyFilled(discPts.data(), segs, discBg);
+
+    // Concentric coordinate rings
+    const int numRings = 4;
+    for (int r = 1; r <= numRings; ++r) {
+      float rad = axisLen * ((float)r / (float)numRings);
+      for (int i = 0; i < segs; ++i) {
+        float t0 = (float)i * 2.0f * 3.14159265f / segs;
+        float t1 = (float)(i + 1) * 2.0f * 3.14159265f / segs;
+        ImVec2 p0 = project(rad * std::cos(t0), rad * std::sin(t0), 0.0f, center, scale);
+        ImVec2 p1 = project(rad * std::cos(t1), rad * std::sin(t1), 0.0f, center, scale);
+        drawList->AddLine(p0, p1, ringCol, 1.0f);
+      }
+    }
+
+    // Ground Plane orthogonal grid lines through origin
+    int numGrid = (int)std::ceil(axisLen);
+    if (numGrid > 8) numGrid = 8;
+    float step = axisLen / std::max(1, numGrid);
+
+    for (int i = -numGrid; i <= numGrid; ++i) {
+      if (i == 0) continue; // Axes handle 0
+      float g = (float)i * step;
+      float chord = std::sqrt(std::max(0.0f, axisLen * axisLen - g * g));
+      if (chord <= 0.1f) continue;
+
+      // Lines parallel to Y
+      ImVec2 py0 = project(g, -chord, 0.0f, center, scale);
+      ImVec2 py1 = project(g, chord, 0.0f, center, scale);
+      drawList->AddLine(py0, py1, gridLineCol, 1.0f);
+
+      // Lines parallel to X
+      ImVec2 px0 = project(-chord, g, 0.0f, center, scale);
+      ImVec2 px1 = project(chord, g, 0.0f, center, scale);
+      drawList->AddLine(px0, px1, gridLineCol, 1.0f);
+    }
+  }
+
+  // 2. Desmos 3D Central Coordinate Axes (Red X, Green Y, Blue Z)
+  ImVec2 orig = project(0.0f, 0.0f, 0.0f, center, scale);
+
+  // X Axis (Red)
+  ImVec2 xNeg = project(-axisLen, 0.0f, 0.0f, center, scale);
+  ImVec2 xPos = project(axisLen, 0.0f, 0.0f, center, scale);
+  drawList->AddLine(xNeg, orig, IM_COL32(235, 65, 65, 110), 1.5f);
+  drawList->AddLine(orig, xPos, IM_COL32(235, 55, 55, 255), 2.5f);
+
+  // X arrow & label
+  drawList->AddCircleFilled(xPos, 3.5f, IM_COL32(235, 55, 55, 255));
+  drawList->AddText(ImVec2(xPos.x + 5.0f, xPos.y - 7.0f), IM_COL32(245, 80, 80, 255), "+x");
+
+  // Y Axis (Green)
+  ImVec2 yNeg = project(0.0f, -axisLen, 0.0f, center, scale);
+  ImVec2 yPos = project(0.0f, axisLen, 0.0f, center, scale);
+  drawList->AddLine(yNeg, orig, IM_COL32(50, 205, 50, 110), 1.5f);
+  drawList->AddLine(orig, yPos, IM_COL32(45, 200, 45, 255), 2.5f);
+
+  // Y arrow & label
+  drawList->AddCircleFilled(yPos, 3.5f, IM_COL32(45, 200, 45, 255));
+  drawList->AddText(ImVec2(yPos.x + 5.0f, yPos.y - 7.0f), IM_COL32(65, 225, 65, 255), "+y");
+
+  // Z Axis (Blue)
+  ImVec2 zNeg = project(0.0f, 0.0f, -maxZAbs, center, scale);
+  ImVec2 zPos = project(0.0f, 0.0f, maxZAbs, center, scale);
+  drawList->AddLine(zNeg, orig, IM_COL32(45, 150, 245, 110), 1.5f);
+  drawList->AddLine(orig, zPos, IM_COL32(40, 145, 245, 255), 2.5f);
+
+  // Z arrow & label
+  drawList->AddCircleFilled(zPos, 3.5f, IM_COL32(40, 145, 245, 255));
+  drawList->AddText(ImVec2(zPos.x + 5.0f, zPos.y - 7.0f), IM_COL32(65, 165, 255, 255), "+z");
+
+  // Origin point
+  drawList->AddCircleFilled(orig, 3.0f, isDark_ ? IM_COL32(200, 205, 220, 200) : IM_COL32(50, 50, 60, 200));
+
+  // 3. Desmos 3D Coordinate Numbers & Ticks along Axes
+  int tickDivs = 3;
+  float tickStepXY = std::round((axisLen * 0.70f) / tickDivs);
+  if (tickStepXY < 1.0f) tickStepXY = 1.0f;
+
+  ImU32 tickTextCol = isDark_ ? IM_COL32(210, 218, 230, 220) : IM_COL32(45, 50, 60, 220);
+
+  // X Ticks
+  for (int sign : {-1, 1}) {
+    for (int t = 1; t <= tickDivs; ++t) {
+      float v = sign * t * tickStepXY;
+      if (std::abs(v) > axisLen * 0.90f) continue;
+      ImVec2 p = project(v, 0.0f, 0.0f, center, scale);
+      ImVec2 tA = project(v, -axisLen * 0.02f, 0.0f, center, scale);
+      ImVec2 tB = project(v, axisLen * 0.02f, 0.0f, center, scale);
+      drawList->AddLine(tA, tB, IM_COL32(235, 75, 75, 180), 1.2f);
+
+      char buf[16];
+      std::snprintf(buf, sizeof(buf), "%g", v);
+      drawList->AddText(ImVec2(p.x + 2.0f, p.y + 2.0f), tickTextCol, buf);
+    }
+  }
+
+  // Y Ticks
+  for (int sign : {-1, 1}) {
+    for (int t = 1; t <= tickDivs; ++t) {
+      float v = sign * t * tickStepXY;
+      if (std::abs(v) > axisLen * 0.90f) continue;
+      ImVec2 p = project(0.0f, v, 0.0f, center, scale);
+      ImVec2 tA = project(-axisLen * 0.02f, v, 0.0f, center, scale);
+      ImVec2 tB = project(axisLen * 0.02f, v, 0.0f, center, scale);
+      drawList->AddLine(tA, tB, IM_COL32(50, 205, 50, 180), 1.2f);
+
+      char buf[16];
+      std::snprintf(buf, sizeof(buf), "%g", v);
+      drawList->AddText(ImVec2(p.x + 2.0f, p.y + 2.0f), tickTextCol, buf);
+    }
+  }
+
+  // Z Ticks
+  float tickStepZ = std::round((maxZAbs * 0.70f) / tickDivs);
+  if (tickStepZ < 1.0f) tickStepZ = 1.0f;
+  for (int sign : {-1, 1}) {
+    for (int t = 1; t <= tickDivs; ++t) {
+      float v = sign * t * tickStepZ;
+      if (std::abs(v) > maxZAbs * 0.90f) continue;
+      ImVec2 p = project(0.0f, 0.0f, v, center, scale);
+      ImVec2 tA = project(-axisLen * 0.02f, 0.0f, v, center, scale);
+      ImVec2 tB = project(axisLen * 0.02f, 0.0f, v, center, scale);
+      drawList->AddLine(tA, tB, IM_COL32(45, 150, 245, 180), 1.2f);
+
+      char buf[16];
+      std::snprintf(buf, sizeof(buf), "%g", v);
+      drawList->AddText(ImVec2(p.x + 3.0f, p.y - 6.0f), tickTextCol, buf);
+    }
+  }
+}
+
 void Plot3D::drawColorbar(ImDrawList* drawList, ImVec2 canvasPos, ImVec2 canvasSize, double minZ, double maxZ) {
   if (canvasSize.x < 240.0f || canvasSize.y < 160.0f) return;
 
@@ -333,8 +527,8 @@ void Plot3D::drawColorbar(ImDrawList* drawList, ImVec2 canvasPos, ImVec2 canvasS
   for (int i = 0; i < steps; ++i) {
     double tTop = 1.0 - (double)i / steps;
     double tBot = 1.0 - (double)(i + 1) / steps;
-    ImU32 cTop = getColorForHeight(tTop);
-    ImU32 cBot = getColorForHeight(tBot);
+    ImU32 cTop = getColorForHeight(tTop, 1.0f, false, 0.0f);
+    ImU32 cBot = getColorForHeight(tBot, 1.0f, false, 0.0f);
 
     ImVec2 p0(x0, y0 + i * stepH);
     ImVec2 p1(x0 + barWidth, y0 + (i + 1) * stepH);
@@ -498,23 +692,28 @@ void Plot3D::render(const char* title, bool* p_open) {
   if (ImGui::Combo("##Mode", &currentMode, modeNames, 4)) {
     mode = static_cast<Plot3DMode>(currentMode);
   }
-  responsiveSameLine(95.0f);
-  ImGui::SetNextItemWidth(90.0f);
+  responsiveSameLine(105.0f);
+  ImGui::SetNextItemWidth(100.0f);
   int currentCmap = static_cast<int>(colormap);
-  const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot", "Cool", "Plasma", "Turbo"};
-  if (ImGui::Combo("##Colormap", &currentCmap, cmapNames, 7)) {
+  const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot", "Cool", "Plasma", "Turbo", "Desmos", "Desmos Sunset"};
+  if (ImGui::Combo("##Colormap", &currentCmap, cmapNames, 9)) {
     colormap = static_cast<Colormap>(currentCmap);
   }
+  responsiveSameLine(85.0f);
+  ImGui::Checkbox("Desmos 3D", &desmosStyleAxes);
   responsiveSameLine(60.0f);
   ImGui::Checkbox("Grid", &showGrid);
   responsiveSameLine(60.0f);
   ImGui::Checkbox("Box", &showBox);
-  responsiveSameLine(70.0f);
-  ImGui::Checkbox("Light", &enableLighting);
-  responsiveSameLine(80.0f);
-  ImGui::Checkbox("Colorbar", &showColorbar);
+  responsiveSameLine(65.0f);
+  ImGui::Checkbox("Gloss", &specularGloss);
+  responsiveSameLine(75.0f);
+  ImGui::Checkbox("Dual-Tone", &dualToneShading);
   responsiveSameLine(100.0f);
-  ImGui::SetNextItemWidth(75.0f);
+  ImGui::SetNextItemWidth(70.0f);
+  ImGui::SliderFloat("Opacity", &surfaceAlpha, 0.3f, 1.0f, "%.2f");
+  responsiveSameLine(100.0f);
+  ImGui::SetNextItemWidth(70.0f);
   ImGui::SliderFloat("Z-Scale", &zScale, 0.2f, 3.0f, "%.1fx");
   responsiveSameLine(120.0f);
   if (ImGui::Button(showTransformPanel_ ? "Hide Controls" : "Controls & Light")) {
@@ -667,11 +866,13 @@ void Plot3D::render(const char* title, bool* p_open) {
   }
 
   // 1. Draw 3D Visible Grid and Bounding Box
-  if (showGrid || showBox) {
+  if (desmosStyleAxes) {
+    drawDesmosAxesAndGrid(drawList, center, scale, minX, maxX, minY, maxY, minZ, maxZ);
+  } else if (showGrid || showBox) {
     drawGridAndBox(drawList, center, scale, minX, maxX, minY, maxY, minZ, maxZ);
   }
 
-  // 2. Draw Surface with Dynamic Directional Lighting (Phong / Lambert Shading)
+  // 2. Draw Surface with Dynamic Directional Lighting (Phong / Lambert Shading & Specular Gloss)
   if (surface_.rows > 1 && surface_.cols > 1) {
     double zSpan = (surface_.maxZ - surface_.minZ);
     if (zSpan <= 0.0) zSpan = 1.0;
@@ -679,17 +880,17 @@ void Plot3D::render(const char* title, bool* p_open) {
     size_t R = surface_.rows;
     size_t C = surface_.cols;
 
-    struct Quad3D {
-      ImVec2 p0, p1, p2, p3;
-      float depth;
-      ImU32 color;
-    };
-
     float az = azimuth * DEG_TO_RAD;
     float el = elevation * DEG_TO_RAD;
 
-    std::vector<Quad3D> quads;
-    quads.reserve((R - 1) * (C - 1));
+    // Reuse quads cache across frames to eliminate heap allocations
+    quadsCache_.clear();
+    quadsCache_.reserve((R - 1) * (C - 1));
+
+    // Camera view vector in world space
+    float vx = -std::sin(az) * std::cos(el);
+    float vy = -std::cos(az) * std::cos(el);
+    float vz = std::sin(el);
 
     // Directional light from configurable azimuth and elevation
     float laz = lightAzimuth * DEG_TO_RAD;
@@ -697,6 +898,11 @@ void Plot3D::render(const char* title, bool* p_open) {
     float lx = std::cos(laz) * std::cos(lel);
     float ly = std::sin(laz) * std::cos(lel);
     float lz = std::sin(lel);
+
+    // Blinn-Phong halfway vector for specular gloss
+    float hx = lx + vx, hy = ly + vy, hz = lz + vz;
+    float hLen = std::sqrt(hx * hx + hy * hy + hz * hz);
+    if (hLen > 1e-6f) { hx /= hLen; hy /= hLen; hz /= hLen; }
 
     for (size_t r = 0; r + 1 < R; ++r) {
       for (size_t c = 0; c + 1 < C; ++c) {
@@ -715,19 +921,33 @@ void Plot3D::render(const char* title, bool* p_open) {
         float avgZ = (z0 + z1 + z2 + z3) * 0.25f;
         float depth = avgX * std::sin(az) * std::sin(el) + avgY * std::cos(az) * std::sin(el) + avgZ * std::cos(el);
 
-        // Surface normal for lighting
-        float dx1 = x1 - x0, dy1 = y1 - y0, dz1 = z1 - z0;
-        float dx2 = x3 - x0, dy2 = y3 - y0, dz2 = z3 - z0;
+        // Surface normal for lighting (taking zScale into account)
+        float dx1 = x1 - x0, dy1 = y1 - y0, dz1 = (z1 - z0) * zScale;
+        float dx2 = x3 - x0, dy2 = y3 - y0, dz2 = (z3 - z0) * zScale;
         float nx = dy1 * dz2 - dz1 * dy2;
         float ny = dz1 * dx2 - dx1 * dz2;
         float nz = dx1 * dy2 - dy1 * dx2;
         float nLen = std::sqrt(nx * nx + ny * ny + nz * nz);
 
+        bool isBackface = false;
         float lightingFactor = 1.0f;
-        if (enableLighting && nLen > 1e-6f) {
+        float spec = 0.0f;
+
+        if (nLen > 1e-6f) {
           nx /= nLen; ny /= nLen; nz /= nLen;
-          float diffuse = std::max(0.18f, std::abs(nx * lx + ny * ly + nz * lz));
-          lightingFactor = 0.35f + 0.65f * diffuse;
+          float viewDot = nx * vx + ny * vy + nz * vz;
+          isBackface = (viewDot < 0.0f);
+          float normalSign = isBackface ? -1.0f : 1.0f;
+
+          if (enableLighting) {
+            float diffuse = std::max(0.12f, normalSign * (nx * lx + ny * ly + nz * lz));
+            lightingFactor = 0.32f + 0.68f * diffuse;
+
+            if (specularGloss && !isBackface && hLen > 1e-6f) {
+              float ndoth = std::max(0.0f, nx * hx + ny * hy + nz * hz);
+              spec = std::pow(ndoth, 18.0f) * 0.40f;
+            }
+          }
         }
 
         double avgNormZ = ((surface_.Z[i00] + surface_.Z[i01] + surface_.Z[i11] + surface_.Z[i10]) * 0.25 - surface_.minZ) / zSpan;
@@ -738,21 +958,22 @@ void Plot3D::render(const char* title, bool* p_open) {
         q.p2 = project(x2, y2, z2, center, scale);
         q.p3 = project(x3, y3, z3, center, scale);
         q.depth = depth;
-        q.color = getColorForHeight(avgNormZ, lightingFactor);
-        quads.push_back(q);
+        q.isBackface = isBackface;
+        q.color = getColorForHeight(avgNormZ, lightingFactor, isBackface, spec);
+        quadsCache_.push_back(q);
       }
     }
 
-    std::sort(quads.begin(), quads.end(), [](const Quad3D& a, const Quad3D& b) {
+    std::sort(quadsCache_.begin(), quadsCache_.end(), [](const Quad3D& a, const Quad3D& b) {
       return a.depth < b.depth;
     });
 
-    ImU32 meshLineCol = isDark_ ? IM_COL32(30, 32, 40, 75) : IM_COL32(50, 50, 60, 75);
+    ImU32 meshLineCol = isDark_ ? IM_COL32(20, 24, 32, 85) : IM_COL32(40, 45, 55, 85);
 
-    for (const auto& q : quads) {
-      if (mode == Plot3DMode::ShadedFaceted) {
+    for (const auto& q : quadsCache_) {
+      if (mode == Plot3DMode::ShadedFaceted || (mode == Plot3DMode::ShadedSmooth && showMeshOverlay)) {
         drawList->AddQuadFilled(q.p0, q.p1, q.p2, q.p3, q.color);
-        drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, meshLineCol, 0.7f);
+        drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, meshLineCol, 0.75f);
       } else if (mode == Plot3DMode::ShadedSmooth) {
         drawList->AddQuadFilled(q.p0, q.p1, q.p2, q.p3, q.color);
       } else if (mode == Plot3DMode::Wireframe) {

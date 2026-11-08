@@ -15,17 +15,28 @@ CommandTerminal::CommandTerminal() {
 
 void CommandTerminal::clear() {
   lines_.clear();
+  lines_.shrink_to_fit();
 }
 
 void CommandTerminal::printOutput(const std::string& text, bool isError) {
   if (!text.empty()) {
+    // Keep bounded history to minimize RAM footprint
+    if (lines_.size() > 2000) {
+      lines_.erase(lines_.begin(), lines_.begin() + 200);
+    }
     lines_.push_back({text, isError, false});
     scrollToBottom_ = true;
   }
 }
 
 void CommandTerminal::printCommand(const std::string& cmd) {
+  if (lines_.size() > 2000) {
+    lines_.erase(lines_.begin(), lines_.begin() + 200);
+  }
   lines_.push_back({">> " + cmd + "\n", false, true});
+  if (history_.size() > 500) {
+    history_.erase(history_.begin(), history_.begin() + 50);
+  }
   history_.push_back(cmd);
   historyPos_ = -1;
   scrollToBottom_ = true;

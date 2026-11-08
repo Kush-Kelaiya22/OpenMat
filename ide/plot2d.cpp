@@ -32,8 +32,11 @@ Plot2D::Plot2D() {
 
 void Plot2D::clear() {
   seriesList_.clear();
+  seriesList_.shrink_to_fit();
   intersections_.clear();
+  intersections_.shrink_to_fit();
   activeTips_.clear();
+  activeTips_.shrink_to_fit();
   selectedSeriesIdx_ = 0;
 }
 
