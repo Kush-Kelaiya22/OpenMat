@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <GLFW/glfw3.h>
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "implot.h"
@@ -49,6 +50,9 @@ TEST(OpenMatPlot2D, RenderLifecycleNoAsserts) {
     }
 
     plot.render("Figure 1 (2D Plot)", &open);
+
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    EXPECT_EQ(g.ErrorCountCurrentFrame, 0) << "Dear ImGui reported recoverable error!";
 
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

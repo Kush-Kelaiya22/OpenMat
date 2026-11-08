@@ -95,3 +95,45 @@ TEST(OpenMatPlot3D, DynamicBackdropPlanesLifecycle) {
   glfwDestroyWindow(window);
   glfwTerminate();
 }
+
+TEST(OpenMatMediaExport, CompressedVideoSizeAndQuality) {
+  openmat::ide::AviVideoWriter writer;
+  const std::string testAvi = "test_compressed.avi";
+  const int W = 640;
+  const int H = 480;
+  const int fps = 30;
+
+  ASSERT_TRUE(writer.open(testAvi, W, H, fps));
+
+  std::vector<uint8_t> frame(W * H * 4);
+  // Fill frame with a test gradient pattern
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      int idx = (y * W + x) * 4;
+      frame[idx + 0] = static_cast<uint8_t>((x * 255) / W); // R
+      frame[idx + 1] = static_cast<uint8_t>((y * 255) / H); // G
+      frame[idx + 2] = 128;                                 // B
+      frame[idx + 3] = 255;                                 // A
+    }
+  }
+
+  // Write 30 frames (1 second of video)
+  for (int f = 0; f < 30; ++f) {
+    ASSERT_TRUE(writer.addFrame(frame.data()));
+  }
+
+  writer.close();
+
+  // Check file size on disk
+  std::ifstream check(testAvi, std::ios::binary | std::ios::ate);
+  ASSERT_TRUE(check.is_open());
+  std::streamsize fileSize = check.tellg();
+  check.close();
+
+  // An uncompressed 640x480x30 frames video would be ~27.6 MB.
+  // With Motion JPEG, 30 frames should be under 1.5 MB (< 5% of uncompressed)!
+  EXPECT_GT(fileSize, 5000);
+  EXPECT_LT(fileSize, 1500000); // Under 1.5 MB!
+
+  std::remove(testAvi.c_str());
+}

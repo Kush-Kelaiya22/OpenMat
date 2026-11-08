@@ -65,7 +65,8 @@ private:
     uint32_t length;
   };
   std::vector<IndexEntry> indexEntries_;
-  std::vector<uint8_t> frameBuffer_; // Row-padded BGR buffer
+  std::vector<uint8_t> frameBuffer_;      // RGB pixel buffer
+  std::vector<uint8_t> compressedBuffer_; // MJPEG compressed frame buffer
 };
 
 // 4. Video Recording State Manager for interactive recording & programmed sequences

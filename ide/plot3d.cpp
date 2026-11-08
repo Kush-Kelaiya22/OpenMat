@@ -369,33 +369,30 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
   float cosAz = std::cos(az), sinAz = std::sin(az);
   float cosEl = std::cos(el), sinEl = std::sin(el);
 
-  // Direction vector pointing from origin towards camera eye
-  float vx = -sinAz * cosEl;
-  float vy = -cosAz * cosEl;
-  float vz = sinEl;
+  // View direction pointing from camera eye towards the scene
+  float vx = -cosAz * cosEl;
+  float vy = -sinAz * cosEl;
+  float vz = -sinEl;
 
   // 2. Select the 3 Back Planes:
   // For each axis, pick the bounding face furthest along camera view direction (in background).
-  // If camera is at +X (vx >= 0), back plane is minX; if at -X (vx < 0), back plane is maxX.
-  float backX = (vx >= 0.0f) ? minX : maxX;
-  float backY = (vy >= 0.0f) ? minY : maxY;
-  float backZ = (vz >= 0.0f) ? minZ : maxZ;
+  // When looking at front face, the plane at the far side is selected as backdrop.
+  float backX = (vx >= 0.0f) ? maxX : minX;
+  float backY = (vy >= 0.0f) ? maxY : minY;
+  float backZ = (vz >= 0.0f) ? maxZ : minZ;
 
   float frontX = (backX == minX) ? maxX : minX;
   float frontY = (backY == minY) ? maxY : minY;
   float frontZ = (backZ == minZ) ? maxZ : minZ;
 
-  float spanX = maxX - minX;
-  float spanY = maxY - minY;
-  float spanZ = maxZ - minZ;
-  if (spanX <= 1e-4f) spanX = 1.0f;
-  if (spanY <= 1e-4f) spanY = 1.0f;
-  if (spanZ <= 1e-4f) spanZ = 1.0f;
+  float sideL = maxX - minX;
+  if (sideL <= 1e-4f) sideL = 1.0f;
 
-  // 3. Dynamic step calculation reflecting current zoom
-  double stepX = calculateNiceStep(spanX / (double)std::max(0.1f, zoom), 6);
-  double stepY = calculateNiceStep(spanY / (double)std::max(0.1f, zoom), 6);
-  double stepZ = calculateNiceStep(spanZ / (double)std::max(0.1f, zoom), 6);
+  // 3. Dynamic step calculation reflecting current zoom (equal square grid for all 3 planes)
+  double commonStep = calculateNiceStep(sideL / (double)std::max(0.1f, zoom), 6);
+  double stepX = commonStep;
+  double stepY = commonStep;
+  double stepZ = commonStep;
 
   // Palette and Styling
   ImU32 fillXY = isDark_ ? IM_COL32(24, 27, 34, showPlaneFills ? 175 : 0) : IM_COL32(240, 243, 248, showPlaneFills ? 180 : 0);
@@ -403,7 +400,7 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
   ImU32 fillYZ = isDark_ ? IM_COL32(19, 22, 28, showPlaneFills ? 195 : 0) : IM_COL32(228, 233, 240, showPlaneFills ? 200 : 0);
 
   ImU32 borderCol = isDark_ ? IM_COL32(80, 90, 110, 230) : IM_COL32(165, 175, 190, 240);
-  ImU32 seamCol   = isDark_ ? IM_COL32(115, 130, 155, 255) : IM_COL32(130, 145, 165, 255);
+  ImU32 seamCol   = isDark_ ? IM_COL32(120, 135, 160, 255) : IM_COL32(130, 145, 165, 255);
   ImU32 gridCol   = isDark_ ? IM_COL32(65, 75, 95, 110) : IM_COL32(185, 195, 210, 140);
   ImU32 majorCol  = isDark_ ? IM_COL32(95, 108, 130, 180) : IM_COL32(150, 162, 180, 200);
   ImU32 tickTextCol = isDark_ ? IM_COL32(215, 222, 235, 240) : IM_COL32(40, 45, 55, 240);
@@ -423,9 +420,9 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
   float cXZ_x = (minX + maxX) * 0.5f, cXZ_y = backY, cXZ_z = (minZ + maxZ) * 0.5f;
   float cYZ_x = backX, cYZ_y = (minY + maxY) * 0.5f, cYZ_z = (minZ + maxZ) * 0.5f;
 
-  float dXY = -(cXY_x * vx + cXY_y * vy + cXY_z * vz);
-  float dXZ = -(cXZ_x * vx + cXZ_y * vy + cXZ_z * vz);
-  float dYZ = -(cYZ_x * vx + cYZ_y * vy + cYZ_z * vz);
+  float dXY = cXY_x * vx + cXY_y * vy + cXY_z * vz;
+  float dXZ = cXZ_x * vx + cXZ_y * vy + cXZ_z * vz;
+  float dYZ = cYZ_x * vx + cYZ_y * vy + cYZ_z * vz;
 
   std::array<PlaneDef, 3> planeOrder = {
     PlaneDef{0, dXY},
@@ -433,7 +430,7 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
     PlaneDef{2, dYZ}
   };
 
-  // Sort descending: largest distance from camera (furthest back) drawn first
+  // Sort descending: largest distance from camera along view vector (furthest back) drawn first
   std::sort(planeOrder.begin(), planeOrder.end(), [](const PlaneDef& a, const PlaneDef& b) {
     return a.distFromCam > b.distFromCam;
   });
@@ -603,7 +600,7 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
       if (gx < minX - 1e-4 || gx > maxX + 1e-4) continue;
       ImVec2 pBase = project((float)gx, frontY, backZ, center, scale);
       float tickSign = (frontY == maxY) ? 1.0f : -1.0f;
-      ImVec2 pTick = project((float)gx, frontY + tickSign * 0.03f * spanY, backZ, center, scale);
+      ImVec2 pTick = project((float)gx, frontY + tickSign * 0.03f * sideL, backZ, center, scale);
       drawList->AddLine(pBase, pTick, borderCol, 1.2f);
 
       if (std::abs(gx) < 1e-9) {
@@ -628,7 +625,7 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
       if (gy < minY - 1e-4 || gy > maxY + 1e-4) continue;
       ImVec2 pBase = project(frontX, (float)gy, backZ, center, scale);
       float tickSign = (frontX == maxX) ? 1.0f : -1.0f;
-      ImVec2 pTick = project(frontX + tickSign * 0.03f * spanX, (float)gy, backZ, center, scale);
+      ImVec2 pTick = project(frontX + tickSign * 0.03f * sideL, (float)gy, backZ, center, scale);
       drawList->AddLine(pBase, pTick, borderCol, 1.2f);
 
       if (std::abs(gy) < 1e-9) {
@@ -653,7 +650,7 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
       if (gz < minZ - 1e-4 || gz > maxZ + 1e-4) continue;
       ImVec2 pBase = project(frontX, backY, (float)gz, center, scale);
       float tickSign = (frontX == maxX) ? 1.0f : -1.0f;
-      ImVec2 pTick = project(frontX + tickSign * 0.03f * spanX, backY, (float)gz, center, scale);
+      ImVec2 pTick = project(frontX + tickSign * 0.03f * sideL, backY, (float)gz, center, scale);
       drawList->AddLine(pBase, pTick, borderCol, 1.2f);
 
       if (std::abs(gz) < 1e-9) {
@@ -1291,9 +1288,9 @@ void Plot3D::render(const char* title, bool* p_open) {
         pan.y += delta.y;
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
       } else {
-        // Drag = Orbit Camera
-        azimuth += delta.x * 0.5f;
-        elevation += delta.y * 0.5f;
+        // Drag = Orbit Camera (properly calibrated, un-inverted)
+        azimuth -= delta.x * 0.40f;
+        elevation -= delta.y * 0.40f;
         elevation = std::clamp(elevation, -89.0f, 89.0f);
         while (azimuth > 180.0f) azimuth -= 360.0f;
         while (azimuth < -180.0f) azimuth += 360.0f;
@@ -1321,53 +1318,79 @@ void Plot3D::render(const char* title, bool* p_open) {
   }
 
   // Compute comprehensive geometry bounding box (surface, curves, and vectors)
-  float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+  float dataMinX = 1e9f, dataMaxX = -1e9f;
+  float dataMinY = 1e9f, dataMaxY = -1e9f;
+  float dataMinZ = 1e9f, dataMaxZ = -1e9f;
   bool hasBounds = false;
 
   if (surface_.rows > 1 && surface_.cols > 1 && !surface_.X.empty()) {
-    minX = std::min(minX, (float)*std::min_element(surface_.X.begin(), surface_.X.end()));
-    maxX = std::max(maxX, (float)*std::max_element(surface_.X.begin(), surface_.X.end()));
-    minY = std::min(minY, (float)*std::min_element(surface_.Y.begin(), surface_.Y.end()));
-    maxY = std::max(maxY, (float)*std::max_element(surface_.Y.begin(), surface_.Y.end()));
-    minZ = std::min(minZ, (float)surface_.minZ);
-    maxZ = std::max(maxZ, (float)surface_.maxZ);
+    dataMinX = std::min(dataMinX, (float)*std::min_element(surface_.X.begin(), surface_.X.end()));
+    dataMaxX = std::max(dataMaxX, (float)*std::max_element(surface_.X.begin(), surface_.X.end()));
+    dataMinY = std::min(dataMinY, (float)*std::min_element(surface_.Y.begin(), surface_.Y.end()));
+    dataMaxY = std::max(dataMaxY, (float)*std::max_element(surface_.Y.begin(), surface_.Y.end()));
+    dataMinZ = std::min(dataMinZ, (float)surface_.minZ);
+    dataMaxZ = std::max(dataMaxZ, (float)surface_.maxZ);
     hasBounds = true;
   }
 
   for (const auto& c : curves_) {
     for (size_t i = 0; i < c.x.size(); ++i) {
-      minX = std::min(minX, (float)c.x[i]);
-      maxX = std::max(maxX, (float)c.x[i]);
-      minY = std::min(minY, (float)c.y[i]);
-      maxY = std::max(maxY, (float)c.y[i]);
-      minZ = std::min(minZ, (float)c.z[i]);
-      maxZ = std::max(maxZ, (float)c.z[i]);
+      dataMinX = std::min(dataMinX, (float)c.x[i]);
+      dataMaxX = std::max(dataMaxX, (float)c.x[i]);
+      dataMinY = std::min(dataMinY, (float)c.y[i]);
+      dataMaxY = std::max(dataMaxY, (float)c.y[i]);
+      dataMinZ = std::min(dataMinZ, (float)c.z[i]);
+      dataMaxZ = std::max(dataMaxZ, (float)c.z[i]);
       hasBounds = true;
     }
   }
 
   for (const auto& v : vectors_) {
-    minX = std::min({minX, v.ox, v.ox + v.u});
-    maxX = std::max({maxX, v.ox, v.ox + v.u});
-    minY = std::min({minY, v.oy, v.oy + v.v});
-    maxY = std::max({maxY, v.oy, v.oy + v.v});
-    minZ = std::min({minZ, v.oz, v.oz + v.w});
-    maxZ = std::max({maxZ, v.oz, v.oz + v.w});
+    dataMinX = std::min({dataMinX, v.ox, v.ox + v.u});
+    dataMaxX = std::max({dataMaxX, v.ox, v.ox + v.u});
+    dataMinY = std::min({dataMinY, v.oy, v.oy + v.v});
+    dataMaxY = std::max({dataMaxY, v.oy, v.oy + v.v});
+    dataMinZ = std::min({dataMinZ, v.oz, v.oz + v.w});
+    dataMaxZ = std::max({dataMaxZ, v.oz, v.oz + v.w});
     hasBounds = true;
   }
 
   if (!hasBounds) {
-    minX = -3.0f; maxX = 3.0f;
-    minY = -3.0f; maxY = 3.0f;
-    minZ = -3.0f; maxZ = 3.0f;
+    dataMinX = -3.0f; dataMaxX = 3.0f;
+    dataMinY = -3.0f; dataMaxY = 3.0f;
+    dataMinZ = -3.0f; dataMaxZ = 3.0f;
+  }
+
+  // Ensure all 3 backdrop planes are PERFECT SQUARES and of the EXACT SAME SIZE
+  float minX, maxX, minY, maxY, minZ, maxZ;
+  bool spansOrigin = (dataMinX <= 0.0f && dataMaxX >= 0.0f) ||
+                     (dataMinY <= 0.0f && dataMaxY >= 0.0f) ||
+                     (dataMinZ <= 0.0f && dataMaxZ >= 0.0f);
+
+  if (spansOrigin) {
+    float maxAbs = std::max({
+      std::abs(dataMinX), std::abs(dataMaxX),
+      std::abs(dataMinY), std::abs(dataMaxY),
+      std::abs(dataMinZ), std::abs(dataMaxZ),
+      3.0f
+    });
+    // Add 10% padding so data is cleanly bounded inside the planes
+    float L = std::ceil(maxAbs * 1.10f);
+    minX = -L; maxX = L;
+    minY = -L; maxY = L;
+    minZ = -L; maxZ = L;
   } else {
-    // Add 8% margin padding so plots are nicely centered inside the planes
-    float padX = (maxX > minX) ? (maxX - minX) * 0.08f : 0.5f;
-    float padY = (maxY > minY) ? (maxY - minY) * 0.08f : 0.5f;
-    float padZ = (maxZ > minZ) ? (maxZ - minZ) * 0.08f : 0.5f;
-    minX -= padX; maxX += padX;
-    minY -= padY; maxY += padY;
-    minZ -= padZ; maxZ += padZ;
+    float spanX = dataMaxX - dataMinX;
+    float spanY = dataMaxY - dataMinY;
+    float spanZ = dataMaxZ - dataMinZ;
+    float maxSpan = std::max({spanX, spanY, spanZ, 3.0f});
+    float halfL = maxSpan * 0.55f;
+    float midX = (dataMinX + dataMaxX) * 0.5f;
+    float midY = (dataMinY + dataMaxY) * 0.5f;
+    float midZ = (dataMinZ + dataMaxZ) * 0.5f;
+    minX = midX - halfL; maxX = midX + halfL;
+    minY = midY - halfL; maxY = midY + halfL;
+    minZ = midZ - halfL; maxZ = midZ + halfL;
   }
 
   // 1. Draw 3D Dynamic Backdrop Planes (or Desmos / Box styles if selected)

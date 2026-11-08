@@ -29,6 +29,12 @@ void writeUint16LE(std::ofstream& file, uint16_t val) {
   file.write(reinterpret_cast<const char*>(bytes), 2);
 }
 
+void jpegWriteCallback(void* context, void* data, int size) {
+  auto* buffer = static_cast<std::vector<uint8_t>*>(context);
+  const uint8_t* bytes = static_cast<const uint8_t*>(data);
+  buffer->insert(buffer->end(), bytes, bytes + size);
+}
+
 } // namespace
 
 bool saveFramebufferToImage(const std::string& filepath,
@@ -103,7 +109,7 @@ void AviVideoWriter::write4CC(const char* fcc) {
 bool AviVideoWriter::open(const std::string& filepath, int width, int height, int fps) {
   close();
 
-  // Width and height should be even dimensions for standard video compatibility
+  // Width and height must be even dimensions for standard video compatibility
   width_ = width & ~1;
   height_ = height & ~1;
   fps_ = (fps > 0) ? fps : 30;
@@ -116,9 +122,8 @@ bool AviVideoWriter::open(const std::string& filepath, int width, int height, in
   file_.open(filepath, std::ios::binary);
   if (!file_.is_open()) return false;
 
-  int rowStride = (width_ * 3 + 3) & ~3;
-  uint32_t frameBytes = static_cast<uint32_t>(rowStride * height_);
-  frameBuffer_.assign(frameBytes, 0);
+  uint32_t maxFrameBytes = static_cast<uint32_t>(width_ * height_ * 3);
+  frameBuffer_.assign(maxFrameBytes, 0);
 
   // 1. RIFF chunk header
   write4CC("RIFF");
@@ -136,14 +141,14 @@ bool AviVideoWriter::open(const std::string& filepath, int width, int height, in
   write4CC("avih");
   write32(56);
   write32(fps_ > 0 ? (1000000 / fps_) : 33333); // dwMicroSecPerFrame
-  write32(frameBytes * fps_);                    // dwMaxBytesPerSec
+  write32(maxFrameBytes * fps_ / 10);            // dwMaxBytesPerSec estimate
   write32(0);                                    // dwPaddingGranularity
   write32(0x10);                                 // dwFlags: AVIF_HASINDEX
   avihFramesPos_ = file_.tellp();
   write32(0);                                    // dwTotalFrames (placeholder)
   write32(0);                                    // dwInitialFrames
   write32(1);                                    // dwStreams
-  write32(frameBytes);                           // dwSuggestedBufferSize
+  write32(maxFrameBytes);                        // dwSuggestedBufferSize
   write32(static_cast<uint32_t>(width_));        // dwWidth
   write32(static_cast<uint32_t>(height_));       // dwHeight
   write32(0); write32(0); write32(0); write32(0); // dwReserved[4]
@@ -158,7 +163,7 @@ bool AviVideoWriter::open(const std::string& filepath, int width, int height, in
   write4CC("strh");
   write32(56);
   write4CC("vids");
-  write4CC("DIB ");                              // Uncompressed 24-bit DIB
+  write4CC("MJPG");                              // Motion JPEG Compressed (Universal, high quality, tiny file size)
   write32(0);                                    // dwFlags
   write16(0); write16(0);                        // wPriority, wLanguage
   write32(0);                                    // dwInitialFrames
@@ -167,9 +172,9 @@ bool AviVideoWriter::open(const std::string& filepath, int width, int height, in
   write32(0);                                    // dwStart
   strhLengthPos_ = file_.tellp();
   write32(0);                                    // dwLength (placeholder)
-  write32(frameBytes);                           // dwSuggestedBufferSize
-  write32(0xFFFFFFFF);                           // dwQuality
-  write32(frameBytes);                           // dwSampleSize
+  write32(maxFrameBytes);                        // dwSuggestedBufferSize
+  write32(9200);                                 // dwQuality (92% quality: high-fidelity compression)
+  write32(0);                                    // dwSampleSize (0 for variable-size compressed frames)
   write16(0); write16(0);
   write16(static_cast<uint16_t>(width_));
   write16(static_cast<uint16_t>(height_));
@@ -181,9 +186,9 @@ bool AviVideoWriter::open(const std::string& filepath, int width, int height, in
   write32(static_cast<uint32_t>(width_));        // biWidth
   write32(static_cast<uint32_t>(height_));       // biHeight
   write16(1);                                    // biPlanes
-  write16(24);                                   // biBitCount (24-bit BGR)
-  write32(0);                                    // biCompression = BI_RGB
-  write32(frameBytes);                           // biSizeImage
+  write16(24);                                   // biBitCount (24-bit RGB)
+  write4CC("MJPG");                              // biCompression = MJPG (0x47504A4D)
+  write32(maxFrameBytes);                        // biSizeImage
   write32(0); write32(0); write32(0); write32(0); // PelsPerMeter, ClrUsed, ClrImportant
 
   // 3. 'movi' list chunk (data frames)
@@ -200,27 +205,25 @@ bool AviVideoWriter::open(const std::string& filepath, int width, int height, in
 bool AviVideoWriter::addFrame(const uint8_t* rgbaData) {
   if (!isOpen_ || !rgbaData || !file_.is_open()) return false;
 
-  int rowStride = (width_ * 3 + 3) & ~3;
-  uint32_t frameBytes = static_cast<uint32_t>(rowStride * height_);
-
-  // DIB format expects bottom-to-top rows with BGR byte ordering
-  for (int y = 0; y < height_; ++y) {
-    // Invert row index: row 0 in DIB is bottom row of the image
-    int srcRow = height_ - 1 - y;
-    const uint8_t* src = rgbaData + srcRow * width_ * 4;
-    uint8_t* dst = frameBuffer_.data() + y * rowStride;
-    for (int x = 0; x < width_; ++x) {
-      dst[x * 3 + 0] = src[x * 4 + 2]; // B
-      dst[x * 3 + 1] = src[x * 4 + 1]; // G
-      dst[x * 3 + 2] = src[x * 4 + 0]; // R
-    }
+  frameBuffer_.resize(width_ * height_ * 3);
+  for (int i = 0; i < width_ * height_; ++i) {
+    frameBuffer_[i * 3 + 0] = rgbaData[i * 4 + 0]; // R
+    frameBuffer_[i * 3 + 1] = rgbaData[i * 4 + 1]; // G
+    frameBuffer_[i * 3 + 2] = rgbaData[i * 4 + 2]; // B
   }
 
-  uint32_t offset = static_cast<uint32_t>(file_.tellp() - moviListPos_);
+  compressedBuffer_.clear();
+  compressedBuffer_.reserve(65536);
+  stbi_write_jpg_to_func(jpegWriteCallback, &compressedBuffer_, width_, height_, 3, frameBuffer_.data(), 90);
 
-  write4CC("00db");
+  if (compressedBuffer_.empty()) return false;
+
+  uint32_t offset = static_cast<uint32_t>(file_.tellp() - moviListPos_);
+  uint32_t frameBytes = static_cast<uint32_t>(compressedBuffer_.size());
+
+  write4CC("00dc");
   write32(frameBytes);
-  file_.write(reinterpret_cast<const char*>(frameBuffer_.data()), frameBytes);
+  file_.write(reinterpret_cast<const char*>(compressedBuffer_.data()), frameBytes);
 
   // If frame size is odd, add 1-byte alignment pad
   if (frameBytes & 1) {
@@ -229,7 +232,7 @@ bool AviVideoWriter::addFrame(const uint8_t* rgbaData) {
   }
 
   IndexEntry entry;
-  entry.ckid[0] = '0'; entry.ckid[1] = '0'; entry.ckid[2] = 'd'; entry.ckid[3] = 'b';
+  entry.ckid[0] = '0'; entry.ckid[1] = '0'; entry.ckid[2] = 'd'; entry.ckid[3] = 'c';
   entry.flags = 0x10; // AVIIF_KEYFRAME
   entry.offset = offset;
   entry.length = frameBytes;
@@ -254,54 +257,49 @@ bool AviVideoWriter::addFrameFromFramebuffer(float screenX, float screenY, float
   glPixelStorei(GL_PACK_ALIGNMENT, 1);
   glReadPixels(glX, glY, glW, glH, GL_RGBA, GL_UNSIGNED_BYTE, rawPixels.data());
 
-  // Resample or crop to target writer dimensions if dimensions differ
-  if (glW == width_ && glH == height_) {
-    // OpenGL reads bottom-to-top natively, which directly matches DIB bottom-to-top layout!
-    int rowStride = (width_ * 3 + 3) & ~3;
-    uint32_t frameBytes = static_cast<uint32_t>(rowStride * height_);
+  // Convert OpenGL buffer (bottom-to-top RGBA) to video buffer (top-to-bottom RGB)
+  // exactly preserving original Red, Green, and Blue color channels
+  frameBuffer_.resize(width_ * height_ * 3);
 
-    for (int y = 0; y < height_; ++y) {
-      const uint8_t* src = rawPixels.data() + y * width_ * 4;
-      uint8_t* dst = frameBuffer_.data() + y * rowStride;
-      for (int x = 0; x < width_; ++x) {
-        dst[x * 3 + 0] = src[x * 4 + 2]; // B
-        dst[x * 3 + 1] = src[x * 4 + 1]; // G
-        dst[x * 3 + 2] = src[x * 4 + 0]; // R
-      }
+  for (int y = 0; y < height_; ++y) {
+    int srcY = glH - 1 - (y * glH / height_);
+    for (int x = 0; x < width_; ++x) {
+      int srcX = x * glW / width_;
+      const uint8_t* src = rawPixels.data() + (srcY * glW + srcX) * 4;
+      uint8_t* dst = frameBuffer_.data() + (y * width_ + x) * 3;
+      dst[0] = src[0]; // R
+      dst[1] = src[1]; // G
+      dst[2] = src[2]; // B
     }
-
-    uint32_t offset = static_cast<uint32_t>(file_.tellp() - moviListPos_);
-    write4CC("00db");
-    write32(frameBytes);
-    file_.write(reinterpret_cast<const char*>(frameBuffer_.data()), frameBytes);
-    if (frameBytes & 1) {
-      char pad = 0;
-      file_.write(&pad, 1);
-    }
-
-    IndexEntry entry;
-    entry.ckid[0] = '0'; entry.ckid[1] = '0'; entry.ckid[2] = 'd'; entry.ckid[3] = 'b';
-    entry.flags = 0x10;
-    entry.offset = offset;
-    entry.length = frameBytes;
-    indexEntries_.push_back(entry);
-
-    frameCount_++;
-    return true;
-  } else {
-    // Bilinear or nearest-neighbor resize into top-to-bottom RGBA then call addFrame
-    std::vector<uint8_t> resized(width_ * height_ * 4);
-    for (int y = 0; y < height_; ++y) {
-      int srcY = glH - 1 - (y * glH / height_);
-      for (int x = 0; x < width_; ++x) {
-        int srcX = x * glW / width_;
-        const uint8_t* s = rawPixels.data() + (srcY * glW + srcX) * 4;
-        uint8_t* d = resized.data() + (y * width_ + x) * 4;
-        d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3];
-      }
-    }
-    return addFrame(resized.data());
   }
+
+  compressedBuffer_.clear();
+  compressedBuffer_.reserve(65536);
+  stbi_write_jpg_to_func(jpegWriteCallback, &compressedBuffer_, width_, height_, 3, frameBuffer_.data(), 90);
+
+  if (compressedBuffer_.empty()) return false;
+
+  uint32_t offset = static_cast<uint32_t>(file_.tellp() - moviListPos_);
+  uint32_t frameBytes = static_cast<uint32_t>(compressedBuffer_.size());
+
+  write4CC("00dc");
+  write32(frameBytes);
+  file_.write(reinterpret_cast<const char*>(compressedBuffer_.data()), frameBytes);
+
+  if (frameBytes & 1) {
+    char pad = 0;
+    file_.write(&pad, 1);
+  }
+
+  IndexEntry entry;
+  entry.ckid[0] = '0'; entry.ckid[1] = '0'; entry.ckid[2] = 'd'; entry.ckid[3] = 'c';
+  entry.flags = 0x10; // AVIIF_KEYFRAME
+  entry.offset = offset;
+  entry.length = frameBytes;
+  indexEntries_.push_back(entry);
+
+  frameCount_++;
+  return true;
 }
 
 bool AviVideoWriter::close() {
