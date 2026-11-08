@@ -378,10 +378,58 @@ TEST(OpenMatSession, SaveasHelpAndSyntax) {
   EXPECT_TRUE(res.ok);
   EXPECT_NE(res.output.find("SAVEAS"), std::string::npos);
   EXPECT_NE(res.output.find("PNG"), std::string::npos);
-  EXPECT_NE(res.output.find("AVI"), std::string::npos);
+  EXPECT_NE(res.output.find("MP4"), std::string::npos);
 
   auto resExp = s.eval("help exportgraphics");
   EXPECT_TRUE(resExp.ok);
   EXPECT_NE(resExp.output.find("EXPORTGRAPHICS"), std::string::npos);
+}
+
+TEST(OpenMatSession, ComprehensiveHelpAndQuerySearch) {
+  Session s;
+
+  // 1. Directory listing when calling 'help'
+  auto dirRes = s.eval("help");
+  EXPECT_TRUE(dirRes.ok);
+  EXPECT_NE(dirRes.output.find("Available Functions & Commands:"), std::string::npos);
+  EXPECT_NE(dirRes.output.find("2D & 3D Visualization"), std::string::npos);
+  EXPECT_NE(dirRes.output.find("Linear Algebra & Solvers"), std::string::npos);
+  EXPECT_NE(dirRes.output.find("plot(Y)"), std::string::npos);
+  EXPECT_NE(dirRes.output.find("inv(A)"), std::string::npos);
+
+  // 2. Specific function with parameters: help <plot> and help plot
+  auto plotRes = s.eval("help <plot>");
+  EXPECT_TRUE(plotRes.ok);
+  EXPECT_NE(plotRes.output.find("PLOT - Linear 2-D plot"), std::string::npos);
+  EXPECT_NE(plotRes.output.find("Usage & Syntax:"), std::string::npos);
+  EXPECT_NE(plotRes.output.find("Parameters & Arguments:"), std::string::npos);
+  EXPECT_NE(plotRes.output.find("Mouse Wheel"), std::string::npos);
+
+  // 3. Dual syntax with function and query: help <plot, video>
+  auto queryRes = s.eval("help <plot, video>");
+  EXPECT_TRUE(queryRes.ok);
+  EXPECT_NE(queryRes.output.find("PLOT - Linear 2-D plot"), std::string::npos);
+  EXPECT_NE(queryRes.output.find("[Query Match for 'video':]"), std::string::npos);
+  EXPECT_NE(queryRes.output.find("saveas"), std::string::npos);
+
+  // 4. Dual syntax with linear solver: help <inv, linear>
+  auto invRes = s.eval("help <inv, linear>");
+  EXPECT_TRUE(invRes.ok);
+  EXPECT_NE(invRes.output.find("INV - Matrix inverse"), std::string::npos);
+  EXPECT_NE(invRes.output.find("Parameters & Arguments:"), std::string::npos);
+  EXPECT_NE(invRes.output.find("[Query Match for 'linear':]"), std::string::npos);
+
+  // 5. Keyword search: help random (finds rand and randn)
+  auto randRes = s.eval("help random");
+  EXPECT_TRUE(randRes.ok);
+  EXPECT_NE(randRes.output.find("Search Results for 'random'"), std::string::npos);
+  EXPECT_NE(randRes.output.find("rand"), std::string::npos);
+  EXPECT_NE(randRes.output.find("randn"), std::string::npos);
+
+  // 6. Function syntax: help(sin)
+  auto sinRes = s.eval("help(sin)");
+  EXPECT_TRUE(sinRes.ok);
+  EXPECT_NE(sinRes.output.find("SIN - Sine of argument in radians"), std::string::npos);
+  EXPECT_NE(sinRes.output.find("Y = sin(X)"), std::string::npos);
 }
 

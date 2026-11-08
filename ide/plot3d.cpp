@@ -1310,8 +1310,8 @@ void Plot3D::render(const char* title, bool* p_open) {
         pan.y += delta.y;
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
       } else {
-        // Drag = Orbit Camera (properly calibrated, un-inverted Z-axis rotation)
-        azimuth += delta.x * 0.40f;
+        // Drag = Orbit Camera (model turns in direction of mouse drag)
+        azimuth -= delta.x * 0.40f;
         elevation -= delta.y * 0.40f;
         elevation = std::clamp(elevation, -89.0f, 89.0f);
         while (azimuth > 180.0f) azimuth -= 360.0f;
