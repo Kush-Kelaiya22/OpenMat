@@ -1,6 +1,16 @@
 add_executable(openmat_ide WIN32
   main.cpp
   app.cpp
+  font_manager.cpp
+  editor.cpp
+  cmd_terminal.cpp
+  plot2d.cpp
+  plot3d.cpp
+  settings_panel.cpp
+)
+
+target_include_directories(openmat_ide PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 target_link_libraries(openmat_ide PRIVATE
@@ -10,6 +20,5 @@ target_link_libraries(openmat_ide PRIVATE
 )
 
 if(MSVC)
-  # Ensure console or standard Windows entry
   set_target_properties(openmat_ide PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
 endif()

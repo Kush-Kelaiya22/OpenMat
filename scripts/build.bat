@@ -21,15 +21,9 @@ if defined VS_PATH (
 
 set BUILD_DIR=%~dp0..\build\ninja-release
 set CONFIG=Release
-set CUDA_FLAG=OFF
-
-if "%1"=="--cuda" (
-    set CUDA_FLAG=ON
-    echo [OpenMat] CUDA backend requested.
-)
 
 echo [OpenMat] Configuring CMake into %BUILD_DIR%...
-cmake -S "%~dp0.." -B "%BUILD_DIR%" -G Ninja -DCMAKE_BUILD_TYPE=%CONFIG% -DOPENMAT_CUDA=%CUDA_FLAG% -DOPENMAT_BUILD_IDE=ON -DOPENMAT_BUILD_TESTS=ON
+cmake -S "%~dp0.." -B "%BUILD_DIR%" -G Ninja -DCMAKE_BUILD_TYPE=%CONFIG% -DOPENMAT_BUILD_IDE=ON -DOPENMAT_BUILD_TESTS=ON
 
 if %ERRORLEVEL% neq 0 (
     echo [OpenMat] CMake configuration failed!
@@ -47,4 +41,4 @@ if %ERRORLEVEL% neq 0 (
 echo [OpenMat] Running test suite...
 ctest --test-dir "%BUILD_DIR%" --output-on-failure -C %CONFIG%
 
-echo [OpenMat] Build and test complete!
+echo [OpenMat] Unified build and test complete!

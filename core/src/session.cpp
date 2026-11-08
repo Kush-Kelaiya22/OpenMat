@@ -176,6 +176,17 @@ EvalResult Session::evalStatement(std::string stmt) {
     return {true, backend::getDeviceDescription() + "\n", false};
   }
 
+  if (stmt == "peaks") {
+    Value p = evalExpression("peaks(35)");
+    setVariable("ans", p);
+    if (plot3dCb_) {
+      std::vector<double> z(35 * 35);
+      for (size_t i = 0; i < 35 * 35; ++i) z[i] = p.asArray().getScalar(i);
+      plot3dCb_("surf(peaks)", 35, 35, z);
+    }
+    return {true, p.formatMatlab("ans"), false};
+  }
+
   // disp(...) builtin command
   if (stmt.rfind("disp(", 0) == 0 && stmt.back() == ')') {
     std::string inner = stmt.substr(5, stmt.size() - 6);
@@ -465,6 +476,70 @@ Value Session::evalExpression(std::string expr) {
       double d2 = args.size() > 1 ? args[1].toDouble() : 1.0;
       size_t n = args.size() > 2 ? static_cast<size_t>(args[2].toDouble()) : 100;
       return Value(Array::linspace(d1, d2, n));
+    }
+    if (fn == "peaks") {
+      size_t n = args.empty() ? 35 : static_cast<size_t>(args[0].toDouble());
+      if (n < 2) n = 35;
+      Array arr(Dims(n, n), ClassID::Double);
+      double step = 6.0 / (n - 1);
+      for (size_t r = 0; r < n; ++r) {
+        double y = -3.0 + r * step;
+        for (size_t c = 0; c < n; ++c) {
+          double x = -3.0 + c * step;
+          double z = 3.0 * (1.0 - x) * (1.0 - x) * std::exp(-x * x - (y + 1.0) * (y + 1.0))
+                   - 10.0 * (x / 5.0 - x * x * x - y * y * y * y * y) * std::exp(-x * x - y * y)
+                   - (1.0 / 3.0) * std::exp(-(x + 1.0) * (x + 1.0) - y * y);
+          arr.set(r, c, z);
+        }
+      }
+      return Value(arr);
+    }
+    if (fn == "plot" && !args.empty()) {
+      if (plot2dCb_) {
+        if (args.size() == 1) {
+          std::vector<double> x(args[0].numel()), y(args[0].numel());
+          for (size_t i = 0; i < args[0].numel(); ++i) {
+            x[i] = static_cast<double>(i + 1);
+            y[i] = args[0].asArray().getScalar(i);
+          }
+          plot2dCb_("y", x, y);
+        } else if (args.size() >= 2) {
+          std::vector<double> x(args[0].numel()), y(args[1].numel());
+          size_t count = std::min(x.size(), y.size());
+          x.resize(count);
+          y.resize(count);
+          for (size_t i = 0; i < count; ++i) {
+            x[i] = args[0].asArray().getScalar(i);
+            y[i] = args[1].asArray().getScalar(i);
+          }
+          plot2dCb_("y1", x, y);
+          if (args.size() >= 4) {
+            std::vector<double> x2(args[2].numel()), y2(args[3].numel());
+            size_t c2 = std::min(x2.size(), y2.size());
+            x2.resize(c2);
+            y2.resize(c2);
+            for (size_t i = 0; i < c2; ++i) {
+              x2[i] = args[2].asArray().getScalar(i);
+              y2[i] = args[3].asArray().getScalar(i);
+            }
+            plot2dCb_("y2", x2, y2);
+          }
+        }
+      }
+      return Value(0.0);
+    }
+    if ((fn == "surf" || fn == "mesh") && !args.empty()) {
+      if (plot3dCb_) {
+        const auto& zVal = args[0];
+        size_t rows = zVal.dims().rows();
+        size_t cols = zVal.dims().cols();
+        std::vector<double> z(rows * cols);
+        for (size_t i = 0; i < rows * cols; ++i) {
+          z[i] = zVal.asArray().getScalar(i);
+        }
+        plot3dCb_(fn == "surf" ? "Surface Plot" : "Mesh Plot", rows, cols, z);
+      }
+      return Value(0.0);
     }
 
     // Elementary math

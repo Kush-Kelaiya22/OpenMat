@@ -38,11 +38,20 @@ public:
   // List all workspace variables (for Workspace panel and `whos`)
   std::vector<WorkspaceVar> getWorkspaceVariables() const;
 
+  // Plot callbacks
+  using Plot2DCallback = std::function<void(const std::string& name, const std::vector<double>& x, const std::vector<double>& y)>;
+  using Plot3DCallback = std::function<void(const std::string& title, size_t rows, size_t cols, const std::vector<double>& z)>;
+
+  void setPlot2DCallback(Plot2DCallback cb) { plot2dCb_ = cb; }
+  void setPlot3DCallback(Plot3DCallback cb) { plot3dCb_ = cb; }
+
 private:
   EvalResult evalStatement(std::string stmt);
   Value evalExpression(std::string expr);
 
   std::map<std::string, Value> workspace_;
+  Plot2DCallback plot2dCb_;
+  Plot3DCallback plot3dCb_;
 };
 
 } // namespace openmat

@@ -1,0 +1,124 @@
+#include "cmd_terminal.hpp"
+#include <algorithm>
+#include <cstring>
+#include "openmat/version.hpp"
+#include "openmat/backend.hpp"
+
+namespace openmat::ide {
+
+CommandTerminal::CommandTerminal() {
+  // Clean initialization without demo code
+  lines_.push_back({"OpenMat " + std::string(version()) + " Interactive Command Window\n", false, false});
+  lines_.push_back({backend::getDeviceDescription() + "\n", false, false});
+  lines_.push_back({"Type commands at the prompt below. Use Up/Down arrows for history.\n\n", false, false});
+}
+
+void CommandTerminal::clear() {
+  lines_.clear();
+}
+
+void CommandTerminal::printOutput(const std::string& text, bool isError) {
+  if (!text.empty()) {
+    lines_.push_back({text, isError, false});
+    scrollToBottom_ = true;
+  }
+}
+
+void CommandTerminal::printCommand(const std::string& cmd) {
+  lines_.push_back({">> " + cmd + "\n", false, true});
+  history_.push_back(cmd);
+  historyPos_ = -1;
+  scrollToBottom_ = true;
+}
+
+int CommandTerminal::inputCallback(ImGuiInputTextCallbackData* data) {
+  CommandTerminal* term = reinterpret_cast<CommandTerminal*>(data->UserData);
+  if (!term || term->history_.empty()) return 0;
+
+  if (data->EventKey == ImGuiKey_UpArrow) {
+    if (term->historyPos_ == -1) {
+      term->historyPos_ = static_cast<int>(term->history_.size()) - 1;
+    } else if (term->historyPos_ > 0) {
+      term->historyPos_--;
+    }
+    const std::string& prev = term->history_[term->historyPos_];
+    data->DeleteChars(0, data->BufTextLen);
+    data->InsertChars(0, prev.c_str());
+  } else if (data->EventKey == ImGuiKey_DownArrow) {
+    if (term->historyPos_ != -1) {
+      if (term->historyPos_ + 1 < static_cast<int>(term->history_.size())) {
+        term->historyPos_++;
+        const std::string& next = term->history_[term->historyPos_];
+        data->DeleteChars(0, data->BufTextLen);
+        data->InsertChars(0, next.c_str());
+      } else {
+        term->historyPos_ = -1;
+        data->DeleteChars(0, data->BufTextLen);
+      }
+    }
+  }
+  return 0;
+}
+
+void CommandTerminal::render(const char* title, const std::function<void(const std::string&)>& onExecute) {
+  ImGui::Begin(title);
+
+  float footerHeight = ImGui::GetFrameHeightWithSpacing() + 6.0f;
+  ImGui::BeginChild("TerminalScrollRegion", ImVec2(0, -footerHeight), false, ImGuiWindowFlags_HorizontalScrollbar);
+
+  for (const auto& line : lines_) {
+    if (line.isError) {
+      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(230, 40, 40, 255));
+      ImGui::TextUnformatted(line.text.c_str());
+      ImGui::PopStyleColor();
+    } else if (line.isCommand) {
+      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(20, 80, 160, 255));
+      ImGui::TextUnformatted(line.text.c_str());
+      ImGui::PopStyleColor();
+    } else {
+      ImGui::TextUnformatted(line.text.c_str());
+    }
+  }
+
+  if (scrollToBottom_) {
+    ImGui::SetScrollHereY(1.0f);
+    scrollToBottom_ = false;
+  }
+  ImGui::EndChild();
+
+  ImGui::Separator();
+
+  // Command prompt fx >>
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextColored(ImVec4(0.1f, 0.45f, 0.85f, 1.0f), "fx >>");
+  ImGui::SameLine();
+
+  ImGui::PushItemWidth(-1);
+  ImGuiInputTextFlags inputFlags = ImGuiInputTextFlags_EnterReturnsTrue |
+                                  ImGuiInputTextFlags_CallbackHistory;
+
+  if (reclaimFocus_) {
+    ImGui::SetKeyboardFocusHere(-1);
+    reclaimFocus_ = false;
+  }
+
+  if (ImGui::InputText("##TermInput", inputBuffer_, sizeof(inputBuffer_), inputFlags,
+                       &CommandTerminal::inputCallback, this)) {
+    std::string cmd = inputBuffer_;
+    inputBuffer_[0] = '\0';
+    if (!cmd.empty()) {
+      printCommand(cmd);
+      if (cmd == "clc") {
+        clear();
+      } else if (onExecute) {
+        onExecute(cmd);
+      }
+    }
+    reclaimFocus_ = true;
+  }
+  ImGui::PopItemWidth();
+
+  ImGui::End();
+}
+
+} // namespace openmat::ide

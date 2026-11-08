@@ -5,7 +5,6 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(OPENMAT_CUDA        "Build optional CUDA acceleration backend" OFF)
 option(OPENMAT_BUILD_IDE   "Build Dear ImGui/GLFW MATLAB-like desktop IDE" ON)
 option(OPENMAT_BUILD_TESTS "Build unit tests" ON)
 
@@ -20,13 +19,6 @@ if(MSVC)
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 else()
   add_compile_options(-Wall -Wextra -Wpedantic)
-endif()
-
-if(OPENMAT_CUDA)
-  enable_language(CUDA)
-  find_package(CUDAToolkit REQUIRED)
-  set(CMAKE_CUDA_STANDARD 20)
-  set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 endif()
 
 include(cmake/Dependencies.cmake)

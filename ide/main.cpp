@@ -66,6 +66,9 @@ int main(int, char**) {
   while (!glfwWindowShouldClose(window)) {
     glfwPollEvents();
 
+    // Safely update font texture before new frame if changed in settings
+    app.fontManager().updateFontIfNeeded();
+
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();

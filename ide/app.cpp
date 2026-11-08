@@ -1,53 +1,77 @@
 #include "app.hpp"
-#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include "imgui.h"
 #include "imgui_internal.h"
-#include "implot.h"
 #include "openmat/version.hpp"
 #include "openmat/backend.hpp"
 
 namespace openmat::ide {
 
 App::App() {
-  log_.push_back({"OpenMat " + std::string(version()) + " Desktop IDE\n", false});
-  log_.push_back({backend::getDeviceDescription() + "\n", false});
-  log_.push_back({"Type commands in the 'Command Window' below or press 'Run (F5)' in the Editor.\n\n", false});
+  // Connect session plot callbacks to 2D and 3D visualizers
+  session_.setPlot2DCallback([this](const std::string& name, const std::vector<double>& x, const std::vector<double>& y) {
+    plot2d_.addSeries(name, x, y);
+    figure2dOpen_ = true;
+  });
+
+  session_.setPlot3DCallback([this](const std::string& title, size_t rows, size_t cols, const std::vector<double>& z) {
+    SurfaceData sd;
+    sd.title = title;
+    sd.rows = rows;
+    sd.cols = cols;
+    sd.Z = z;
+    sd.X.resize(rows * cols);
+    sd.Y.resize(rows * cols);
+
+    double minZ = 1e9, maxZ = -1e9;
+    for (size_t r = 0; r < rows; ++r) {
+      double y = static_cast<double>(r);
+      for (size_t c = 0; c < cols; ++c) {
+        double x = static_cast<double>(c);
+        size_t idx = r * cols + c;
+        sd.X[idx] = x;
+        sd.Y[idx] = y;
+        minZ = std::min(minZ, z[idx]);
+        maxZ = std::max(maxZ, z[idx]);
+      }
+    }
+    sd.minZ = minZ;
+    sd.maxZ = maxZ;
+
+    plot3d_.setSurface(sd);
+    figure3dOpen_ = true;
+  });
 }
 
 void App::init() {
-  // Pre-seed demo plot series: sin(x) and cos(x)
-  PlotSeries s1;
-  s1.name = "sin(x)";
-  s1.x.resize(200);
-  s1.y.resize(200);
-  for (size_t i = 0; i < 200; ++i) {
-    s1.x[i] = i * 0.06283;
-    s1.y[i] = std::sin(s1.x[i]);
-  }
-  activePlots_.push_back(s1);
-
-  PlotSeries s2;
-  s2.name = "cos(x)*0.8";
-  s2.x.resize(200);
-  s2.y.resize(200);
-  for (size_t i = 0; i < 200; ++i) {
-    s2.x[i] = i * 0.06283;
-    s2.y[i] = std::cos(s2.x[i]) * 0.8;
-  }
-  activePlots_.push_back(s2);
+  // Start clean - no hardcoded demo plots or scripts
+  fontManager_.updateFontIfNeeded();
 }
 
 void App::drawFrame() {
   drawDockspace();
   drawCurrentFolder();
-  drawEditor();
-  drawCommandWindow();
+  editor_.render("Editor");
+  terminal_.render("Command Window", [this](const std::string& cmd) {
+    executeCommandLine(cmd);
+  });
   drawWorkspace();
   drawHistory();
-  drawFigures();
+
+  // Visualization windows
+  if (figure2dOpen_) {
+    plot2d_.render("Figure 1 (2D Plot)", &figure2dOpen_);
+  }
+  if (figure3dOpen_) {
+    plot3d_.render("Figure 2 (3D View)", &figure3dOpen_);
+  }
+
+  // Settings / Preferences Dialog
+  if (showSettings_) {
+    settings_.render(&showSettings_, fontManager_, editor_, plot2d_, plot3d_);
+  }
 }
 
 void App::drawDockspace() {
@@ -73,7 +97,7 @@ void App::drawDockspace() {
   ImGuiID dockspace_id = ImGui::GetID("OpenMatDockSpace");
   ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
 
-  // Set up standard MATLAB desktop layout on first run
+  // Default MATLAB layout on first launch
   if (firstLayout_) {
     firstLayout_ = false;
     ImGuiDockNode* node = ImGui::DockBuilderGetNode(dockspace_id);
@@ -83,10 +107,6 @@ void App::drawDockspace() {
       ImGui::DockBuilderSetNodeSize(dockspace_id, viewport->WorkSize);
 
       ImGuiID left, mid, right, midTop, midBot, rightTop, rightBot;
-      // MATLAB default splits:
-      // Left (18%): Current Folder
-      // Middle: Top (58%) Editor & Figure, Bottom (42%) Command Window
-      // Right (22%): Top (60%) Workspace, Bottom (40%) Command History
       ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Left, 0.18f, &left, &mid);
       ImGui::DockBuilderSplitNode(mid, ImGuiDir_Right, 0.25f, &right, &mid);
       ImGui::DockBuilderSplitNode(mid, ImGuiDir_Up, 0.58f, &midTop, &midBot);
@@ -94,7 +114,8 @@ void App::drawDockspace() {
 
       ImGui::DockBuilderDockWindow("Current Folder", left);
       ImGui::DockBuilderDockWindow("Editor", midTop);
-      ImGui::DockBuilderDockWindow("Figure 1", midTop);
+      ImGui::DockBuilderDockWindow("Figure 1 (2D Plot)", midTop);
+      ImGui::DockBuilderDockWindow("Figure 2 (3D View)", midTop);
       ImGui::DockBuilderDockWindow("Command Window", midBot);
       ImGui::DockBuilderDockWindow("Workspace", rightTop);
       ImGui::DockBuilderDockWindow("Command History", rightBot);
@@ -108,91 +129,70 @@ void App::drawDockspace() {
 void App::drawToolstrip() {
   if (ImGui::BeginMenuBar()) {
     if (ImGui::BeginMenu("HOME")) {
-      if (ImGui::MenuItem("New Script", "Ctrl+N")) {}
+      if (ImGui::MenuItem("New Script", "Ctrl+N")) {
+        editor_.clear();
+      }
       if (ImGui::MenuItem("Clear Workspace")) {
         session_.clear();
-        log_.push_back({"Workspace cleared.\n", false});
+        terminal_.printOutput("Workspace cleared.\n");
       }
-      if (ImGui::MenuItem("Clear Command Window")) {
-        log_.clear();
+      if (ImGui::MenuItem("Clear Command Window", "clc")) {
+        terminal_.clear();
       }
       ImGui::Separator();
+      if (ImGui::MenuItem("Preferences & Settings...", "Ctrl+,")) {
+        showSettings_ = true;
+      }
       if (ImGui::MenuItem("Reset Desktop Layout")) {
         firstLayout_ = true;
       }
       ImGui::EndMenu();
     }
+
     if (ImGui::BeginMenu("EDITOR")) {
       if (ImGui::MenuItem("Run Script", "F5")) {
         executeEditorCode();
       }
-      ImGui::EndMenu();
-    }
-    if (ImGui::BeginMenu("PLOTS")) {
-      if (ImGui::MenuItem("Line Plot (plot)")) {
-        executeCommandLine("x = linspace(0, 2*pi, 100); y = sin(x);");
-      }
-      ImGui::EndMenu();
-    }
-    if (ImGui::BeginMenu("ENVIRONMENT")) {
-      if (ImGui::MenuItem("GPU Device Info")) {
-        executeCommandLine("gpuDevice");
-      }
-      if (ImGui::MenuItem("OpenMat Version")) {
-        executeCommandLine("version");
+      if (ImGui::MenuItem("Clear Code")) {
+        editor_.clear();
       }
       ImGui::EndMenu();
     }
 
-    // Right-aligned status info
-    float statusWidth = 260.0f;
+    if (ImGui::BeginMenu("PLOTS")) {
+      if (ImGui::MenuItem("2D Plot Window")) {
+        figure2dOpen_ = true;
+      }
+      if (ImGui::MenuItem("3D Surface (surf(peaks))")) {
+        executeCommandLine("peaks");
+      }
+      if (ImGui::MenuItem("3D View Window")) {
+        figure3dOpen_ = true;
+      }
+      if (ImGui::MenuItem("Clear All Plots")) {
+        plot2d_.clear();
+      }
+      ImGui::EndMenu();
+    }
+
+    // Direct Settings button in toolstrip for instant visibility
+    if (ImGui::MenuItem(" Settings ")) {
+      showSettings_ = true;
+    }
+
+    // Direct Run button in toolstrip
+    if (ImGui::MenuItem(" Run (F5) ")) {
+      executeEditorCode();
+    }
+
+    // Right-aligned status
+    float statusWidth = 280.0f;
     ImGui::SameLine(ImGui::GetWindowWidth() - statusWidth);
-    ImGui::TextDisabled("Backend: %s", backend::isCudaAvailable() ? "CUDA (Active)" : "CPU (Active)");
+    auto dev = backend::getDeviceInfo();
+    ImGui::TextDisabled("GPU: %s", dev.hasCuda ? dev.deviceName.c_str() : "CPU Mode");
 
     ImGui::EndMenuBar();
   }
-}
-
-void App::drawCommandWindow() {
-  ImGui::Begin("Command Window");
-
-  float footerHeight = ImGui::GetFrameHeightWithSpacing() + 6.0f;
-  ImGui::BeginChild("ScrollRegion", ImVec2(0, -footerHeight), false, ImGuiWindowFlags_HorizontalScrollbar);
-
-  for (const auto& [text, isError] : log_) {
-    if (isError) {
-      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(230, 50, 50, 255));
-      ImGui::TextUnformatted(text.c_str());
-      ImGui::PopStyleColor();
-    } else {
-      ImGui::TextUnformatted(text.c_str());
-    }
-  }
-
-  if (scrollToBottom_) {
-    ImGui::SetScrollHereY(1.0f);
-    scrollToBottom_ = false;
-  }
-  ImGui::EndChild();
-
-  ImGui::Separator();
-
-  // Command prompt fx >>
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextColored(ImVec4(0.1f, 0.5f, 0.8f, 1.0f), "fx >>");
-  ImGui::SameLine();
-
-  ImGui::PushItemWidth(-1);
-  ImGuiInputTextFlags inputFlags = ImGuiInputTextFlags_EnterReturnsTrue;
-  if (ImGui::InputText("##CommandLine", input_, sizeof(input_), inputFlags)) {
-    std::string line = input_;
-    executeCommandLine(line);
-    input_[0] = '\0';
-    ImGui::SetKeyboardFocusHere(-1);
-  }
-  ImGui::PopItemWidth();
-
-  ImGui::End();
 }
 
 void App::drawWorkspace() {
@@ -253,48 +253,14 @@ void App::drawCurrentFolder() {
     std::string label = (isDir ? "[DIR]  " : "       ") + filename;
     if (ImGui::Selectable(label.c_str())) {
       if (!isDir && entry.path().extension() == ".m") {
-        // Load into editor
         std::ifstream f(entry.path());
         if (f.is_open()) {
           std::stringstream buf;
           buf << f.rdbuf();
-          std::string content = buf.str();
-          if (content.size() < sizeof(editor_) - 1) {
-            std::memcpy(editor_, content.c_str(), content.size() + 1);
-          }
+          editor_.setText(buf.str());
         }
       }
     }
-  }
-
-  ImGui::End();
-}
-
-void App::drawEditor() {
-  ImGui::Begin("Editor");
-
-  if (ImGui::Button(" Run (F5) ")) {
-    executeEditorCode();
-  }
-  ImGui::SameLine();
-  if (ImGui::Button(" Clear Editor ")) {
-    editor_[0] = '\0';
-  }
-
-  ImGui::Separator();
-
-  if (ImGui::BeginTabBar("EditorTabs")) {
-    if (ImGui::BeginTabItem("main.m")) {
-      ImGuiInputTextFlags flags = ImGuiInputTextFlags_AllowTabInput;
-      ImGui::InputTextMultiline("##SourceCode", editor_, sizeof(editor_), ImVec2(-1, -1), flags);
-      ImGui::EndTabItem();
-    }
-    ImGui::EndTabBar();
-  }
-
-  // Keyboard shortcut F5 to run
-  if (ImGui::IsKeyPressed(ImGuiKey_F5)) {
-    executeEditorCode();
   }
 
   ImGui::End();
@@ -303,29 +269,11 @@ void App::drawEditor() {
 void App::drawHistory() {
   ImGui::Begin("Command History");
 
-  for (int i = static_cast<int>(history_.size()) - 1; i >= 0; --i) {
-    if (ImGui::Selectable(history_[i].c_str())) {
-      executeCommandLine(history_[i]);
+  const auto& hist = terminal_.history();
+  for (int i = static_cast<int>(hist.size()) - 1; i >= 0; --i) {
+    if (ImGui::Selectable(hist[i].c_str())) {
+      executeCommandLine(hist[i]);
     }
-  }
-
-  ImGui::End();
-}
-
-void App::drawFigures() {
-  ImGui::Begin("Figure 1", &figureOpen_);
-
-  if (ImPlot::BeginPlot("Plot: OpenMat Visualizer", ImVec2(-1, -1))) {
-    ImPlot::SetupAxes("x", "y");
-    ImPlot::SetupAxesLimits(0, 4 * 3.14159, -1.2, 1.2, ImPlotCond_Once);
-
-    for (const auto& series : activePlots_) {
-      if (!series.x.empty() && series.x.size() == series.y.size()) {
-        ImPlot::PlotLine(series.name.c_str(), series.x.data(), series.y.data(), static_cast<int>(series.x.size()));
-      }
-    }
-
-    ImPlot::EndPlot();
   }
 
   ImGui::End();
@@ -334,75 +282,30 @@ void App::drawFigures() {
 void App::executeCommandLine(const std::string& line) {
   if (line.empty()) return;
 
-  log_.push_back({">> " + line + "\n", false});
-  history_.push_back(line);
-
-  if (line == "clc") {
-    log_.clear();
-  } else {
-    auto res = session_.eval(line);
-    if (!res.output.empty() && !res.suppressed) {
-      log_.push_back({res.output, !res.ok});
-    }
+  auto res = session_.eval(line);
+  if (!res.output.empty() && !res.suppressed) {
+    terminal_.printOutput(res.output, !res.ok);
   }
-
-  // If variables x and y1/y2 were created or modified, update activePlots_
-  if (session_.hasVariable("x") && session_.hasVariable("y1")) {
-    auto xVar = session_.getVariable("x");
-    auto yVar = session_.getVariable("y1");
-    if (xVar.numel() > 1 && xVar.numel() == yVar.numel()) {
-      PlotSeries ps;
-      ps.name = "y1";
-      ps.x.resize(xVar.numel());
-      ps.y.resize(yVar.numel());
-      for (size_t i = 0; i < xVar.numel(); ++i) {
-        ps.x[i] = xVar.asArray().getScalar(i);
-        ps.y[i] = yVar.asArray().getScalar(i);
-      }
-      activePlots_.clear();
-      activePlots_.push_back(ps);
-
-      if (session_.hasVariable("y2")) {
-        auto y2Var = session_.getVariable("y2");
-        if (y2Var.numel() == xVar.numel()) {
-          PlotSeries ps2;
-          ps2.name = "y2";
-          ps2.x = ps.x;
-          ps2.y.resize(y2Var.numel());
-          for (size_t i = 0; i < y2Var.numel(); ++i) {
-            ps2.y[i] = y2Var.asArray().getScalar(i);
-          }
-          activePlots_.push_back(ps2);
-        }
-      }
-    }
-  }
-
-  scrollToBottom_ = true;
 }
 
 void App::executeEditorCode() {
-  log_.push_back({">> run('main.m')\n", false});
-  std::istringstream stream(editor_);
+  std::string code = editor_.getText();
+  if (code.empty()) return;
+
+  terminal_.printOutput(">> run('editor.m')\n");
+  std::istringstream stream(code);
   std::string line;
   while (std::getline(stream, line)) {
     if (line.empty() || line[0] == '%') continue;
     auto res = session_.eval(line);
     if (!res.ok) {
-      log_.push_back({res.output, true});
+      terminal_.printOutput(res.output, true);
       break;
     }
     if (!res.suppressed && !res.output.empty()) {
-      log_.push_back({res.output, false});
+      terminal_.printOutput(res.output, false);
     }
   }
-
-  // Update plots if x and y1 exist
-  if (session_.hasVariable("x") && session_.hasVariable("y1")) {
-    executeCommandLine(""); // refresh plots
-  }
-
-  scrollToBottom_ = true;
 }
 
 } // namespace openmat::ide
