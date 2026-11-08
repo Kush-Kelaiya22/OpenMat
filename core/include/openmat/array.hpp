@@ -81,7 +81,7 @@ public:
   Array toCpu() const;
 
   // Formatted string representation matching MATLAB console output
-  std::string formatMatlab(std::string_view varName = "") const;
+  std::string formatMatlab(std::string_view varName = "", FormatPrecision precision = FormatPrecision::Short) const;
 
 private:
   void ensureUnique();

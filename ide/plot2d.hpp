@@ -10,8 +10,10 @@ struct Series2D {
   std::string name;
   std::vector<double> x;
   std::vector<double> y;
-  ImVec4 color = ImVec4(0, 0, 0, -1);
-  float thickness = 2.5f; // Default thicker line for clear visibility
+  ImVec4 color = ImVec4(0.0f, 0.45f, 0.85f, 1.0f);
+  float thickness = 2.5f; // Thicker lines by default
+  int lineStyle = 0;      // 0 = Solid, 1 = Dashed
+  int marker = 0;         // 0 = None, 1 = Circle, 2 = Diamond, 3 = Square
 };
 
 struct IntersectionPoint {
@@ -39,10 +41,11 @@ public:
 
   bool hasData() const { return !seriesList_.empty(); }
 
-  // Global line thickness adjustment
+  // Global settings
   float defaultThickness = 2.5f;
   bool showIntersections = true;
   bool showGrid = true;
+  bool showFormatPanel = false;
 
   void recomputeIntersections();
 
@@ -52,6 +55,7 @@ private:
   std::vector<Series2D> seriesList_;
   std::vector<IntersectionPoint> intersections_;
   std::vector<DataTip> activeTips_;
+  int selectedSeriesIdx_ = 0;
 };
 
 } // namespace openmat::ide

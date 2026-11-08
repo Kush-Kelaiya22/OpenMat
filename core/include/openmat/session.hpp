@@ -41,9 +41,15 @@ public:
   // Plot callbacks
   using Plot2DCallback = std::function<void(const std::string& name, const std::vector<double>& x, const std::vector<double>& y)>;
   using Plot3DCallback = std::function<void(const std::string& title, size_t rows, size_t cols, const std::vector<double>& z)>;
+  using Plot3DCurveCallback = std::function<void(const std::string& name, const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& z)>;
 
   void setPlot2DCallback(Plot2DCallback cb) { plot2dCb_ = cb; }
   void setPlot3DCallback(Plot3DCallback cb) { plot3dCb_ = cb; }
+  void setPlot3DCurveCallback(Plot3DCurveCallback cb) { plot3dCurveCb_ = cb; }
+
+  // Precision formatting
+  FormatPrecision getFormatPrecision() const { return formatPrecision_; }
+  void setFormatPrecision(FormatPrecision p) { formatPrecision_ = p; }
 
 private:
   EvalResult evalStatement(std::string stmt);
@@ -52,6 +58,8 @@ private:
   std::map<std::string, Value> workspace_;
   Plot2DCallback plot2dCb_;
   Plot3DCallback plot3dCb_;
+  Plot3DCurveCallback plot3dCurveCb_;
+  FormatPrecision formatPrecision_ = FormatPrecision::Short;
 };
 
 } // namespace openmat

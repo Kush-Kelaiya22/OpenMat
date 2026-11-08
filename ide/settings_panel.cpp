@@ -1,14 +1,15 @@
 #include "settings_panel.hpp"
 #include "imgui.h"
+#include "implot.h"
 #include "openmat/backend.hpp"
 
 namespace openmat::ide {
 
 SettingsPanel::SettingsPanel() {
-  applyTheme(UITheme::MatlabLight);
+  applyTheme(UITheme::MatlabLight, nullptr);
 }
 
-void SettingsPanel::applyTheme(UITheme theme) {
+void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor) {
   currentTheme_ = theme;
   ImGuiStyle& style = ImGui::GetStyle();
   style.WindowRounding = 3.0f;
@@ -18,7 +19,10 @@ void SettingsPanel::applyTheme(UITheme theme) {
 
   if (theme == UITheme::DarkMode) {
     ImGui::StyleColorsDark();
+    ImPlot::StyleColorsDark();
+
     style.Colors[ImGuiCol_WindowBg] = ImVec4(0.12f, 0.12f, 0.14f, 1.00f);
+    style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.16f, 0.16f, 0.18f, 1.00f);
     style.Colors[ImGuiCol_Header] = ImVec4(0.20f, 0.25f, 0.32f, 1.00f);
     style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.28f, 0.35f, 0.44f, 1.00f);
     style.Colors[ImGuiCol_Button] = ImVec4(0.22f, 0.26f, 0.32f, 1.00f);
@@ -26,14 +30,25 @@ void SettingsPanel::applyTheme(UITheme theme) {
     style.Colors[ImGuiCol_Tab] = ImVec4(0.16f, 0.18f, 0.22f, 1.00f);
     style.Colors[ImGuiCol_TabSelected] = ImVec4(0.24f, 0.28f, 0.34f, 1.00f);
     style.Colors[ImGuiCol_TabHovered] = ImVec4(0.32f, 0.38f, 0.46f, 1.00f);
+    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.18f, 0.18f, 0.20f, 1.00f);
+    style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.24f, 0.24f, 0.28f, 1.00f);
+    style.Colors[ImGuiCol_Text] = ImVec4(0.92f, 0.92f, 0.94f, 1.00f);
+
+    if (editor) editor->setDarkMode(true);
   } else if (theme == UITheme::Slate) {
     ImGui::StyleColorsClassic();
+    ImPlot::StyleColorsClassic();
+
     style.Colors[ImGuiCol_WindowBg] = ImVec4(0.18f, 0.20f, 0.22f, 1.00f);
     style.Colors[ImGuiCol_Header] = ImVec4(0.25f, 0.35f, 0.45f, 1.00f);
     style.Colors[ImGuiCol_Button] = ImVec4(0.25f, 0.32f, 0.38f, 1.00f);
+
+    if (editor) editor->setDarkMode(true);
   } else {
     // MATLAB Light
     ImGui::StyleColorsLight();
+    ImPlot::StyleColorsLight();
+
     style.Colors[ImGuiCol_WindowBg] = ImVec4(0.95f, 0.95f, 0.96f, 1.00f);
     style.Colors[ImGuiCol_Header] = ImVec4(0.85f, 0.90f, 0.95f, 1.00f);
     style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.78f, 0.86f, 0.94f, 1.00f);
@@ -42,13 +57,15 @@ void SettingsPanel::applyTheme(UITheme theme) {
     style.Colors[ImGuiCol_Tab] = ImVec4(0.88f, 0.90f, 0.92f, 1.00f);
     style.Colors[ImGuiCol_TabSelected] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
     style.Colors[ImGuiCol_TabHovered] = ImVec4(0.94f, 0.96f, 0.98f, 1.00f);
+
+    if (editor) editor->setDarkMode(false);
   }
 }
 
 void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& editor, Plot2D& plot2d, Plot3D& plot3d) {
   if (!p_open || !*p_open) return;
 
-  ImGui::SetNextWindowSize(ImVec2(520, 420), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(540, 440), ImGuiCond_FirstUseEver);
   if (ImGui::Begin("Preferences & Settings", p_open)) {
     if (ImGui::BeginTabBar("SettingsTabs")) {
       // Tab 1: Fonts & Appearance
@@ -87,7 +104,7 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
         const char* themes[] = {"MATLAB Light", "Modern Dark", "Slate Technical"};
         int themeIdx = static_cast<int>(currentTheme_);
         if (ImGui::Combo("##ThemeCombo", &themeIdx, themes, 3)) {
-          applyTheme(static_cast<UITheme>(themeIdx));
+          applyTheme(static_cast<UITheme>(themeIdx), &editor);
         }
 
         ImGui::EndTabItem();
@@ -114,7 +131,7 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
       if (ImGui::BeginTabItem("Plotting")) {
         ImGui::Spacing();
         ImGui::TextUnformatted("2D Plot Options:");
-        ImGui::SliderFloat("Default Line Width", &plot2d.defaultThickness, 1.0f, 6.0f, "%.1f px");
+        ImGui::SliderFloat("Default Line Width", &plot2d.defaultThickness, 1.0f, 8.0f, "%.1f px");
         ImGui::Checkbox("Auto-Detect Intersections", &plot2d.showIntersections);
 
         ImGui::Spacing();
@@ -145,9 +162,15 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
         ImGui::Text("Device Name:    %s", dev.deviceName.c_str());
         if (dev.hasCuda) {
           ImGui::Text("Total VRAM:     %zu MB", dev.totalMemoryBytes / (1024 * 1024));
-        } else {
-          ImGui::TextDisabled("Note: Dynamic GPU detection runs automatically without needing a separate binary.");
         }
+
+        ImGui::Spacing();
+        bool autoGpu = backend::isAutoGpuEnabled();
+        if (ImGui::Checkbox("Auto-Offload Large Workloads to GPU", &autoGpu)) {
+          backend::setAutoGpuEnabled(autoGpu);
+        }
+        ImGui::TextDisabled("When enabled, matrix operations exceeding 65,536 elements automatically run on the GPU.");
+
         ImGui::EndTabItem();
       }
 

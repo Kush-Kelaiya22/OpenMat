@@ -57,8 +57,8 @@ public:
   static Value max(const Value& a);
 
   // Formatted output
-  std::string formatMatlab(std::string_view varName = "") const {
-    return array_.formatMatlab(varName);
+  std::string formatMatlab(std::string_view varName = "", FormatPrecision precision = FormatPrecision::Short) const {
+    return array_.formatMatlab(varName, precision);
   }
 
 private:

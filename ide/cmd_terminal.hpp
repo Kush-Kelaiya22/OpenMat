@@ -25,6 +25,8 @@ public:
 
   const std::vector<std::string>& history() const { return history_; }
 
+  bool wordWrap = true; // Toggleable Word Wrap
+
 private:
   std::vector<TerminalLine> lines_;
   std::vector<std::string> history_;

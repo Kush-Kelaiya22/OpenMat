@@ -194,3 +194,91 @@ TEST(OpenMatSession, ExecutionAndWorkspace) {
   auto vars = s.getWorkspaceVariables();
   EXPECT_GE(vars.size(), 4); // pi, eps, x, M, d, ans
 }
+
+TEST(OpenMatSession, VectorOperationsAndRotations) {
+  Session s;
+
+  // Dot product
+  auto rDot = s.eval("d = dot([1, 2, 3], [4, 5, 6]);");
+  EXPECT_TRUE(rDot.ok);
+  EXPECT_NEAR(s.getVariable("d").toDouble(), 32.0, 1e-9);
+
+  // Cross product
+  auto rCross = s.eval("c = cross([1, 0, 0], [0, 1, 0]);");
+  EXPECT_TRUE(rCross.ok);
+  Value c = s.getVariable("c");
+  EXPECT_NEAR(c.asArray().getScalar(0), 0.0, 1e-9);
+  EXPECT_NEAR(c.asArray().getScalar(1), 0.0, 1e-9);
+  EXPECT_NEAR(c.asArray().getScalar(2), 1.0, 1e-9);
+
+  // Euclidean norm
+  auto rNorm = s.eval("n = norm([3, 4]);");
+  EXPECT_TRUE(rNorm.ok);
+  EXPECT_NEAR(s.getVariable("n").toDouble(), 5.0, 1e-9);
+
+  // 2D Rotation matrix: rot2d(pi/2) -> [[0, -1], [1, 0]]
+  auto rRot2d = s.eval("R2 = rot2d(pi / 2);");
+  EXPECT_TRUE(rRot2d.ok);
+  Value R2 = s.getVariable("R2");
+  EXPECT_EQ(R2.dims().rows(), 2);
+  EXPECT_EQ(R2.dims().cols(), 2);
+  EXPECT_NEAR(R2.asArray().get(0, 0), 0.0, 1e-9);
+  EXPECT_NEAR(R2.asArray().get(0, 1), -1.0, 1e-9);
+  EXPECT_NEAR(R2.asArray().get(1, 0), 1.0, 1e-9);
+  EXPECT_NEAR(R2.asArray().get(1, 1), 0.0, 1e-9);
+
+  // 3D Rotations: rotz(pi)
+  auto rRotz = s.eval("Rz = rotz(pi);");
+  EXPECT_TRUE(rRotz.ok);
+  Value Rz = s.getVariable("Rz");
+  EXPECT_EQ(Rz.dims().rows(), 3);
+  EXPECT_EQ(Rz.dims().cols(), 3);
+  EXPECT_NEAR(Rz.asArray().get(0, 0), -1.0, 1e-9);
+  EXPECT_NEAR(Rz.asArray().get(1, 1), -1.0, 1e-9);
+  EXPECT_NEAR(Rz.asArray().get(2, 2), 1.0, 1e-9);
+}
+
+TEST(OpenMatSession, FormatPrecisionAndHelp) {
+  Session s;
+
+  // Help command
+  auto rHelp = s.eval("help");
+  EXPECT_TRUE(rHelp.ok);
+  EXPECT_NE(rHelp.output.find("OpenMat Help System"), std::string::npos);
+  EXPECT_NE(rHelp.output.find("rot2d"), std::string::npos);
+
+  auto rHelpPlot = s.eval("help plot");
+  EXPECT_TRUE(rHelpPlot.ok);
+  EXPECT_NE(rHelpPlot.output.find("Linear 2-D plot"), std::string::npos);
+
+  // Precision switching
+  EXPECT_EQ(s.getFormatPrecision(), FormatPrecision::Short);
+  s.eval("format long");
+  EXPECT_EQ(s.getFormatPrecision(), FormatPrecision::Long);
+  auto rPiLong = s.eval("pi");
+  EXPECT_NE(rPiLong.output.find("3.141592653589793"), std::string::npos);
+
+  s.eval("format short");
+  EXPECT_EQ(s.getFormatPrecision(), FormatPrecision::Short);
+  auto rPiShort = s.eval("pi");
+  EXPECT_NE(rPiShort.output.find("3.1416"), std::string::npos);
+}
+
+TEST(OpenMatBackend, DynamicGpuAndOffload) {
+  EXPECT_FALSE(backend::getDeviceDescription().empty());
+
+  // Auto-GPU predicates
+  backend::setAutoGpuEnabled(true);
+  EXPECT_TRUE(backend::isAutoGpuEnabled());
+
+  // Below threshold
+  EXPECT_FALSE(backend::shouldOffloadToGpu(100));
+
+  // If CUDA is available, threshold triggers offload
+  if (backend::isCudaAvailable()) {
+    EXPECT_TRUE(backend::shouldOffloadToGpu(100000));
+  } else {
+    EXPECT_FALSE(backend::shouldOffloadToGpu(100000));
+  }
+}
+

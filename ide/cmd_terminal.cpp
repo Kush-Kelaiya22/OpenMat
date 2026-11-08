@@ -63,8 +63,24 @@ int CommandTerminal::inputCallback(ImGuiInputTextCallbackData* data) {
 void CommandTerminal::render(const char* title, const std::function<void(const std::string&)>& onExecute) {
   ImGui::Begin(title);
 
+  // Terminal toolbar options
+  ImGui::Checkbox("Word Wrap", &wordWrap);
+  ImGui::SameLine();
+  if (ImGui::SmallButton("Clear")) {
+    clear();
+  }
+  ImGui::SameLine();
+  ImGui::TextDisabled("| Use Up/Down arrows to recall history");
+
+  ImGui::Separator();
+
   float footerHeight = ImGui::GetFrameHeightWithSpacing() + 6.0f;
-  ImGui::BeginChild("TerminalScrollRegion", ImVec2(0, -footerHeight), false, ImGuiWindowFlags_HorizontalScrollbar);
+  ImGuiWindowFlags childFlags = wordWrap ? 0 : ImGuiWindowFlags_HorizontalScrollbar;
+  ImGui::BeginChild("TerminalScrollRegion", ImVec2(0, -footerHeight), false, childFlags);
+
+  if (wordWrap) {
+    ImGui::PushTextWrapPos(0.0f);
+  }
 
   for (const auto& line : lines_) {
     if (line.isError) {
@@ -72,12 +88,16 @@ void CommandTerminal::render(const char* title, const std::function<void(const s
       ImGui::TextUnformatted(line.text.c_str());
       ImGui::PopStyleColor();
     } else if (line.isCommand) {
-      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(20, 80, 160, 255));
+      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(20, 100, 200, 255));
       ImGui::TextUnformatted(line.text.c_str());
       ImGui::PopStyleColor();
     } else {
       ImGui::TextUnformatted(line.text.c_str());
     }
+  }
+
+  if (wordWrap) {
+    ImGui::PopTextWrapPos();
   }
 
   if (scrollToBottom_) {

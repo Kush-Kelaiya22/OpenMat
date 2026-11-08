@@ -19,7 +19,7 @@ public:
   void render(bool* p_open, FontManager& fontMgr, CodeEditor& editor, Plot2D& plot2d, Plot3D& plot3d);
 
   UITheme currentTheme() const { return currentTheme_; }
-  void applyTheme(UITheme theme);
+  void applyTheme(UITheme theme, CodeEditor* editor = nullptr);
 
 private:
   UITheme currentTheme_ = UITheme::MatlabLight;

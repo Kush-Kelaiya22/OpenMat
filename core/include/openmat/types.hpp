@@ -31,6 +31,11 @@ enum class ClassID : uint8_t {
   String
 };
 
+enum class FormatPrecision {
+  Short, // 4-5 digits
+  Long   // 15 digits (high precision)
+};
+
 inline std::string_view className(ClassID id) {
   switch (id) {
     case ClassID::Double: return "double";

@@ -9,6 +9,13 @@ namespace openmat::ide {
 namespace {
 constexpr float PI_F = 3.1415926535f;
 constexpr float DEG_TO_RAD = PI_F / 180.0f;
+
+const ImVec4 CURVE_COLORS[] = {
+    ImVec4(0.000f, 0.447f, 0.741f, 1.0f), // Blue
+    ImVec4(0.850f, 0.325f, 0.098f, 1.0f), // Orange
+    ImVec4(0.466f, 0.674f, 0.188f, 1.0f), // Green
+    ImVec4(0.494f, 0.184f, 0.556f, 1.0f)  // Purple
+};
 } // namespace
 
 Plot3D::Plot3D() {
@@ -20,12 +27,55 @@ void Plot3D::resetView() {
   elevation = 30.0f;
   zoom = 1.0f;
   pan = ImVec2(0.0f, 0.0f);
+  rotAngleX = 0.0f;
+  rotAngleY = 0.0f;
+  rotAngleZ = 0.0f;
   showDataTip_ = false;
 }
 
 void Plot3D::setSurface(const SurfaceData& data) {
   surface_ = data;
   showDataTip_ = false;
+}
+
+void Plot3D::addCurve(const std::string& name, const std::vector<double>& x,
+                      const std::vector<double>& y, const std::vector<double>& z) {
+  if (x.empty() || x.size() != y.size() || x.size() != z.size()) return;
+
+  for (auto& c : curves_) {
+    if (c.name == name) {
+      c.x = x;
+      c.y = y;
+      c.z = z;
+      return;
+    }
+  }
+
+  Curve3D c;
+  c.name = name;
+  c.x = x;
+  c.y = y;
+  c.z = z;
+  c.color = CURVE_COLORS[curves_.size() % 4];
+  c.thickness = 2.5f;
+  curves_.push_back(c);
+}
+
+void Plot3D::addVector(const std::string& name, float u, float v, float w, float ox, float oy, float oz) {
+  ArrowVector3D vec;
+  vec.name = name;
+  vec.u = u; vec.v = v; vec.w = w;
+  vec.ox = ox; vec.oy = oy; vec.oz = oz;
+  vec.color = CURVE_COLORS[vectors_.size() % 4];
+  vectors_.push_back(vec);
+}
+
+void Plot3D::clearCurves() {
+  curves_.clear();
+}
+
+void Plot3D::clearVectors() {
+  vectors_.clear();
 }
 
 void Plot3D::generatePeaks(size_t n) {
@@ -48,7 +98,6 @@ void Plot3D::generatePeaks(size_t n) {
       surface_.X[idx] = x;
       surface_.Y[idx] = y;
 
-      // MATLAB peaks function formula
       double z = 3.0 * (1.0 - x) * (1.0 - x) * std::exp(-x * x - (y + 1.0) * (y + 1.0))
                - 10.0 * (x / 5.0 - x * x * x - y * y * y * y * y) * std::exp(-x * x - y * y)
                - (1.0 / 3.0) * std::exp(-(x + 1.0) * (x + 1.0) - y * y);
@@ -89,7 +138,6 @@ ImU32 Plot3D::getColorForHeight(double t) const {
     }
     case Colormap::Parula:
     default: {
-      // MATLAB Parula approximation: blue -> teal -> yellow
       if (t < 0.33) {
         float f = (float)(t / 0.33);
         r = 0.208f * (1.0f - f) + 0.165f * f;
@@ -114,21 +162,37 @@ ImU32 Plot3D::getColorForHeight(double t) const {
 }
 
 ImVec2 Plot3D::project(float x, float y, float z, ImVec2 center, float scale) const {
+  // 1. Optional Object Rotation (rotAngleX, rotAngleY, rotAngleZ)
+  float rx = rotAngleX * DEG_TO_RAD;
+  float ry = rotAngleY * DEG_TO_RAD;
+  float rz = rotAngleZ * DEG_TO_RAD;
+
+  // Rotate around X
+  float px1 = x;
+  float py1 = y * std::cos(rx) - z * std::sin(rx);
+  float pz1 = y * std::sin(rx) + z * std::cos(rx);
+
+  // Rotate around Y
+  float px2 = px1 * std::cos(ry) + pz1 * std::sin(ry);
+  float py2 = py1;
+  float pz2 = -px1 * std::sin(ry) + pz1 * std::cos(ry);
+
+  // Rotate around Z
+  float px3 = px2 * std::cos(rz) - py2 * std::sin(rz);
+  float py3 = px2 * std::sin(rz) + py2 * std::cos(rz);
+  float pz3 = pz2;
+
+  // 2. Camera Rotation (Azimuth & Elevation)
   float az = azimuth * DEG_TO_RAD;
   float el = elevation * DEG_TO_RAD;
 
-  // Rotation around Z by azimuth
-  float x1 = x * std::cos(az) - y * std::sin(az);
-  float y1 = x * std::sin(az) + y * std::cos(az);
-  float z1 = z;
+  float x1 = px3 * std::cos(az) - py3 * std::sin(az);
+  float y1 = px3 * std::sin(az) + py3 * std::cos(az);
+  float z1 = pz3;
 
-  // Rotation around X by elevation
   float x2 = x1;
   float y2 = y1 * std::cos(el) - z1 * std::sin(el);
-  float z2 = y1 * std::sin(el) + z1 * std::cos(el);
-  (void)z2;
 
-  // Project to screen
   return ImVec2(center.x + (x2 * scale) + pan.x, center.y - (y2 * scale) + pan.y);
 }
 
@@ -136,7 +200,7 @@ void Plot3D::render(const char* title, bool* p_open) {
   ImGui::Begin(title, p_open);
 
   if (!hasData()) {
-    ImGui::TextDisabled("No 3D surface loaded. Type 'surf(peaks)' in the Command Window to generate.");
+    ImGui::TextDisabled("No 3D data loaded. Type 'surf(peaks)' or 'plot3(x, y, z)' in Command Window.");
     ImGui::End();
     return;
   }
@@ -146,25 +210,55 @@ void Plot3D::render(const char* title, bool* p_open) {
     resetView();
   }
   ImGui::SameLine();
-  ImGui::SetNextItemWidth(100.0f);
+  if (ImGui::Button(showTransformPanel_ ? "Hide Rotations" : "Transform / Vectors")) {
+    showTransformPanel_ = !showTransformPanel_;
+  }
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(95.0f);
   int currentMode = static_cast<int>(mode);
   const char* modeNames[] = {"Surface", "Wireframe", "Points"};
   if (ImGui::Combo("##Mode", &currentMode, modeNames, 3)) {
     mode = static_cast<Plot3DMode>(currentMode);
   }
   ImGui::SameLine();
-  ImGui::SetNextItemWidth(100.0f);
+  ImGui::SetNextItemWidth(95.0f);
   int currentCmap = static_cast<int>(colormap);
   const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot"};
   if (ImGui::Combo("##Colormap", &currentCmap, cmapNames, 4)) {
     colormap = static_cast<Colormap>(currentCmap);
   }
   ImGui::SameLine();
-  ImGui::TextDisabled("Az: %.1f deg  El: %.1f deg  Zoom: %.2fx", azimuth, elevation, zoom);
+  ImGui::TextDisabled("Az: %.1f | El: %.1f | Zoom: %.2fx", azimuth, elevation, zoom);
+
+  // Interactive Rotations & Vector Controls Panel
+  if (showTransformPanel_) {
+    ImGui::Separator();
+    ImGui::Text("Object Rotations (Degrees):");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SliderFloat("Rot X", &rotAngleX, -180.0f, 180.0f, "%.0f");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SliderFloat("Rot Y", &rotAngleY, -180.0f, 180.0f, "%.0f");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SliderFloat("Rot Z", &rotAngleZ, -180.0f, 180.0f, "%.0f");
+
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Add XYZ Basis")) {
+      addVector("X-axis", 2.0f, 0.0f, 0.0f);
+      addVector("Y-axis", 0.0f, 2.0f, 0.0f);
+      addVector("Z-axis", 0.0f, 0.0f, 2.0f);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Clear Vectors")) {
+      clearVectors();
+    }
+  }
 
   ImGui::Separator();
 
-  // Canvas area
+  // Canvas
   ImVec2 canvasPos = ImGui::GetCursorScreenPos();
   ImVec2 canvasSize = ImGui::GetContentRegionAvail();
   if (canvasSize.x < 50.0f || canvasSize.y < 50.0f) {
@@ -174,28 +268,28 @@ void Plot3D::render(const char* title, bool* p_open) {
 
   ImDrawList* drawList = ImGui::GetWindowDrawList();
   drawList->AddRectFilled(canvasPos, ImVec2(canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y),
-                          IM_COL32(248, 248, 250, 255));
+                          IM_COL32(245, 246, 248, 255));
   drawList->AddRect(canvasPos, ImVec2(canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y),
-                    IM_COL32(200, 200, 205, 255));
+                    IM_COL32(195, 200, 205, 255));
 
   ImGui::InvisibleButton("3d_canvas", canvasSize);
   bool isHovered = ImGui::IsItemHovered();
   ImVec2 mousePos = ImGui::GetMousePos();
 
-  // Mouse interaction: Rotate, Zoom, Pan
+  // Mouse interaction
   if (isHovered) {
     float wheel = ImGui::GetIO().MouseWheel;
     if (wheel != 0.0f) {
       zoom *= (wheel > 0 ? 1.15f : 0.85f);
-      zoom = std::clamp(zoom, 0.2f, 10.0f);
+      zoom = std::clamp(zoom, 0.15f, 15.0f);
     }
 
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
       isDragging_ = true;
       lastMousePos_ = mousePos;
 
-      // Check click near vertex for 3D Data Cursor inspection
-      float bestDistSq = 16.0f * 16.0f;
+      // Click to place Data Tip on nearest vertex
+      float bestDistSq = 18.0f * 18.0f;
       bool foundTip = false;
       ImVec2 center(canvasPos.x + canvasSize.x * 0.5f, canvasPos.y + canvasSize.y * 0.5f);
       float scale = std::min(canvasSize.x, canvasSize.y) * 0.12f * zoom;
@@ -254,75 +348,114 @@ void Plot3D::render(const char* title, bool* p_open) {
     }
   }
 
-  // Draw 3D surface
   ImVec2 center(canvasPos.x + canvasSize.x * 0.5f, canvasPos.y + canvasSize.y * 0.5f);
   float scale = std::min(canvasSize.x, canvasSize.y) * 0.12f * zoom;
-  double zSpan = (surface_.maxZ - surface_.minZ);
-  if (zSpan <= 0.0) zSpan = 1.0;
 
-  size_t R = surface_.rows;
-  size_t C = surface_.cols;
+  // 1. Draw Surface (if loaded)
+  if (surface_.rows > 1 && surface_.cols > 1) {
+    double zSpan = (surface_.maxZ - surface_.minZ);
+    if (zSpan <= 0.0) zSpan = 1.0;
 
-  // Collect and depth-sort quads
-  struct Quad3D {
-    ImVec2 p0, p1, p2, p3;
-    float depth;
-    ImU32 color;
-  };
+    size_t R = surface_.rows;
+    size_t C = surface_.cols;
 
-  float az = azimuth * DEG_TO_RAD;
-  float el = elevation * DEG_TO_RAD;
+    struct Quad3D {
+      ImVec2 p0, p1, p2, p3;
+      float depth;
+      ImU32 color;
+    };
 
-  std::vector<Quad3D> quads;
-  quads.reserve((R - 1) * (C - 1));
+    float az = azimuth * DEG_TO_RAD;
+    float el = elevation * DEG_TO_RAD;
 
-  for (size_t r = 0; r + 1 < R; ++r) {
-    for (size_t c = 0; c + 1 < C; ++c) {
-      size_t i00 = r * C + c;
-      size_t i01 = r * C + (c + 1);
-      size_t i11 = (r + 1) * C + (c + 1);
-      size_t i10 = (r + 1) * C + c;
+    std::vector<Quad3D> quads;
+    quads.reserve((R - 1) * (C - 1));
 
-      float x0 = (float)surface_.X[i00], y0 = (float)surface_.Y[i00], z0 = (float)surface_.Z[i00];
-      float x1 = (float)surface_.X[i01], y1 = (float)surface_.Y[i01], z1 = (float)surface_.Z[i01];
-      float x2 = (float)surface_.X[i11], y2 = (float)surface_.Y[i11], z2 = (float)surface_.Z[i11];
-      float x3 = (float)surface_.X[i10], y3 = (float)surface_.Y[i10], z3 = (float)surface_.Z[i10];
+    for (size_t r = 0; r + 1 < R; ++r) {
+      for (size_t c = 0; c + 1 < C; ++c) {
+        size_t i00 = r * C + c;
+        size_t i01 = r * C + (c + 1);
+        size_t i11 = (r + 1) * C + (c + 1);
+        size_t i10 = (r + 1) * C + c;
 
-      // Depth is camera-distance along view ray
-      float avgX = (x0 + x1 + x2 + x3) * 0.25f;
-      float avgY = (y0 + y1 + y2 + y3) * 0.25f;
-      float avgZ = (z0 + z1 + z2 + z3) * 0.25f;
-      float depth = avgX * std::sin(az) * std::sin(el) + avgY * std::cos(az) * std::sin(el) + avgZ * std::cos(el);
+        float x0 = (float)surface_.X[i00], y0 = (float)surface_.Y[i00], z0 = (float)surface_.Z[i00];
+        float x1 = (float)surface_.X[i01], y1 = (float)surface_.Y[i01], z1 = (float)surface_.Z[i01];
+        float x2 = (float)surface_.X[i11], y2 = (float)surface_.Y[i11], z2 = (float)surface_.Z[i11];
+        float x3 = (float)surface_.X[i10], y3 = (float)surface_.Y[i10], z3 = (float)surface_.Z[i10];
 
-      double avgNormZ = ((surface_.Z[i00] + surface_.Z[i01] + surface_.Z[i11] + surface_.Z[i10]) * 0.25 - surface_.minZ) / zSpan;
+        float avgX = (x0 + x1 + x2 + x3) * 0.25f;
+        float avgY = (y0 + y1 + y2 + y3) * 0.25f;
+        float avgZ = (z0 + z1 + z2 + z3) * 0.25f;
+        float depth = avgX * std::sin(az) * std::sin(el) + avgY * std::cos(az) * std::sin(el) + avgZ * std::cos(el);
 
-      Quad3D q;
-      q.p0 = project(x0, y0, z0, center, scale);
-      q.p1 = project(x1, y1, z1, center, scale);
-      q.p2 = project(x2, y2, z2, center, scale);
-      q.p3 = project(x3, y3, z3, center, scale);
-      q.depth = depth;
-      q.color = getColorForHeight(avgNormZ);
-      quads.push_back(q);
+        double avgNormZ = ((surface_.Z[i00] + surface_.Z[i01] + surface_.Z[i11] + surface_.Z[i10]) * 0.25 - surface_.minZ) / zSpan;
+
+        Quad3D q;
+        q.p0 = project(x0, y0, z0, center, scale);
+        q.p1 = project(x1, y1, z1, center, scale);
+        q.p2 = project(x2, y2, z2, center, scale);
+        q.p3 = project(x3, y3, z3, center, scale);
+        q.depth = depth;
+        q.color = getColorForHeight(avgNormZ);
+        quads.push_back(q);
+      }
+    }
+
+    std::sort(quads.begin(), quads.end(), [](const Quad3D& a, const Quad3D& b) {
+      return a.depth < b.depth;
+    });
+
+    for (const auto& q : quads) {
+      if (mode == Plot3DMode::Surface) {
+        drawList->AddQuadFilled(q.p0, q.p1, q.p2, q.p3, q.color);
+        drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, IM_COL32(40, 40, 40, 60), 0.8f);
+      } else if (mode == Plot3DMode::Wireframe) {
+        drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, q.color, lineWidth);
+      }
     }
   }
 
-  // Painter's algorithm: sort from back to front
-  std::sort(quads.begin(), quads.end(), [](const Quad3D& a, const Quad3D& b) {
-    return a.depth < b.depth;
-  });
+  // 2. Draw 3D Trajectory Curves (plot3)
+  for (const auto& curve : curves_) {
+    if (curve.x.size() < 2) continue;
+    ImU32 col = ImGui::ColorConvertFloat4ToU32(curve.color);
 
-  for (const auto& q : quads) {
-    if (mode == Plot3DMode::Surface) {
-      drawList->AddQuadFilled(q.p0, q.p1, q.p2, q.p3, q.color);
-      // Subtle grid line
-      drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, IM_COL32(40, 40, 40, 60), 0.8f);
-    } else if (mode == Plot3DMode::Wireframe) {
-      drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, q.color, lineWidth);
+    for (size_t i = 0; i + 1 < curve.x.size(); ++i) {
+      ImVec2 p0 = project((float)curve.x[i], (float)curve.y[i], (float)curve.z[i], center, scale);
+      ImVec2 p1 = project((float)curve.x[i + 1], (float)curve.y[i + 1], (float)curve.z[i + 1], center, scale);
+      drawList->AddLine(p0, p1, col, curve.thickness);
     }
   }
 
-  // Data tip overlay in 3D
+  // 3. Draw 3D Vectors with Arrowheads
+  for (const auto& vec : vectors_) {
+    ImU32 col = ImGui::ColorConvertFloat4ToU32(vec.color);
+    ImVec2 originPt = project(vec.ox, vec.oy, vec.oz, center, scale);
+    ImVec2 tipPt = project(vec.ox + vec.u, vec.oy + vec.v, vec.oz + vec.w, center, scale);
+
+    // Vector shaft
+    drawList->AddLine(originPt, tipPt, col, 3.0f);
+
+    // Arrowhead
+    float dx = tipPt.x - originPt.x;
+    float dy = tipPt.y - originPt.y;
+    float len = std::sqrt(dx * dx + dy * dy);
+    if (len > 5.0f) {
+      float nx = dx / len;
+      float ny = dy / len;
+      float arrowSize = 10.0f;
+      ImVec2 a1(tipPt.x - arrowSize * nx + arrowSize * 0.5f * -ny,
+                tipPt.y - arrowSize * ny + arrowSize * 0.5f * nx);
+      ImVec2 a2(tipPt.x - arrowSize * nx - arrowSize * 0.5f * -ny,
+                tipPt.y - arrowSize * ny - arrowSize * 0.5f * nx);
+      drawList->AddTriangleFilled(tipPt, a1, a2, col);
+    }
+
+    // Label
+    drawList->AddText(ImVec2(tipPt.x + 6.0f, tipPt.y - 6.0f), col, vec.name.c_str());
+  }
+
+  // 4. Data Tip in 3D
   if (showDataTip_) {
     tipScreenPos_ = project(tipX_, tipY_, tipZ_, center, scale);
     drawList->AddCircleFilled(tipScreenPos_, 5.0f, IM_COL32(230, 40, 40, 255));

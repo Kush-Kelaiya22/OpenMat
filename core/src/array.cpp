@@ -208,7 +208,7 @@ Array Array::toCpu() const {
   return result;
 }
 
-std::string Array::formatMatlab(std::string_view varName) const {
+std::string Array::formatMatlab(std::string_view varName, FormatPrecision precision) const {
   std::ostringstream ss;
   if (!varName.empty()) {
     ss << varName << " =\n\n";
@@ -227,17 +227,57 @@ std::string Array::formatMatlab(std::string_view varName) const {
     return ss.str();
   }
 
+  int precDigits = (precision == FormatPrecision::Long ? 15 : 4);
+
+  auto formatNumber = [precDigits, precision](double val) -> std::string {
+    if (std::isnan(val)) return "NaN";
+    if (std::isinf(val)) return val > 0 ? "Inf" : "-Inf";
+
+    std::ostringstream numStr;
+    if (std::abs(val) > 0.0 && (std::abs(val) >= 1e6 || std::abs(val) < 1e-3)) {
+      numStr << std::scientific << std::setprecision(precDigits) << val;
+    } else {
+      numStr << std::fixed << std::setprecision(precision == FormatPrecision::Long ? 15 : 4) << val;
+    }
+    return numStr.str();
+  };
+
   if (isScalar()) {
-    ss << "    " << std::setprecision(4) << getScalar(0) << "\n";
+    ss << "    " << formatNumber(getScalar(0)) << "\n";
     return ss.str();
   }
 
   if (dims_.ndims() == 2) {
-    for (size_t r = 0; r < rows(); ++r) {
-      ss << "   ";
-      for (size_t c = 0; c < cols(); ++c) {
-        double v = get(r, c);
-        ss << std::setw(10) << std::setprecision(4) << v;
+    size_t R = rows();
+    size_t C = cols();
+
+    // Print in column blocks if matrix has more than 10 columns
+    size_t blockColCount = (precision == FormatPrecision::Long ? 5 : 8);
+    for (size_t colStart = 0; colStart < C; colStart += blockColCount) {
+      size_t colEnd = std::min(C, colStart + blockColCount);
+      if (C > blockColCount) {
+        ss << "  Columns " << (colStart + 1) << " through " << colEnd << ":\n\n";
+      }
+
+      // Compute column widths for alignment
+      std::vector<size_t> colWidths(colEnd - colStart, 0);
+      std::vector<std::vector<std::string>> cellStrings(R, std::vector<std::string>(colEnd - colStart));
+
+      for (size_t r = 0; r < R; ++r) {
+        for (size_t c = colStart; c < colEnd; ++c) {
+          std::string formatted = formatNumber(get(r, c));
+          cellStrings[r][c - colStart] = formatted;
+          colWidths[c - colStart] = std::max(colWidths[c - colStart], formatted.size());
+        }
+      }
+
+      for (size_t r = 0; r < R; ++r) {
+        ss << "   ";
+        for (size_t c = colStart; c < colEnd; ++c) {
+          size_t cIdx = c - colStart;
+          ss << "  " << std::right << std::setw(colWidths[cIdx]) << cellStrings[r][cIdx];
+        }
+        ss << "\n";
       }
       ss << "\n";
     }

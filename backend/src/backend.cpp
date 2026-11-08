@@ -105,6 +105,20 @@ CudaDriver& getDriver() {
 
 } // namespace
 
+static bool g_autoGpuEnabled = true;
+
+bool isAutoGpuEnabled() {
+  return g_autoGpuEnabled;
+}
+
+void setAutoGpuEnabled(bool enabled) {
+  g_autoGpuEnabled = enabled;
+}
+
+bool shouldOffloadToGpu(size_t elements) {
+  return g_autoGpuEnabled && isCudaAvailable() && (elements >= 65536);
+}
+
 bool isCudaAvailable() {
   return getDriver().available;
 }
@@ -197,6 +211,20 @@ void copyMemory(void* dst, const void* src, size_t bytes, DeviceType dstDev, Dev
 #else
 // Non-Windows fallback (Linux/macOS)
 namespace openmat::backend {
+static bool g_autoGpuEnabled = true;
+
+bool isAutoGpuEnabled() {
+  return g_autoGpuEnabled;
+}
+
+void setAutoGpuEnabled(bool enabled) {
+  g_autoGpuEnabled = enabled;
+}
+
+bool shouldOffloadToGpu(size_t elements) {
+  return g_autoGpuEnabled && isCudaAvailable() && (elements >= 65536);
+}
+
 bool isCudaAvailable() { return false; }
 DeviceInfo getDeviceInfo() {
   DeviceInfo info;

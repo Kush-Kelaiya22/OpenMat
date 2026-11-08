@@ -26,6 +26,11 @@ DeviceInfo getDeviceInfo();
 // Description string for display in CLI/IDE
 std::string getDeviceDescription();
 
+// Resource-aware automatic GPU offloading
+bool isAutoGpuEnabled();
+void setAutoGpuEnabled(bool enabled);
+bool shouldOffloadToGpu(size_t elements);
+
 // Memory management
 void* allocateMemory(size_t bytes, DeviceType device = DeviceType::CPU);
 void freeMemory(void* ptr, DeviceType device = DeviceType::CPU);

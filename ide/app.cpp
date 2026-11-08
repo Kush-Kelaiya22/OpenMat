@@ -10,12 +10,13 @@
 namespace openmat::ide {
 
 App::App() {
-  // Connect session plot callbacks to 2D and 3D visualizers
+  // 1. Connect session 2D plot callback
   session_.setPlot2DCallback([this](const std::string& name, const std::vector<double>& x, const std::vector<double>& y) {
     plot2d_.addSeries(name, x, y);
     figure2dOpen_ = true;
   });
 
+  // 2. Connect session 3D surface plot callback (surf / mesh / peaks)
   session_.setPlot3DCallback([this](const std::string& title, size_t rows, size_t cols, const std::vector<double>& z) {
     SurfaceData sd;
     sd.title = title;
@@ -43,10 +44,16 @@ App::App() {
     plot3d_.setSurface(sd);
     figure3dOpen_ = true;
   });
+
+  // 3. Connect session 3D curve plot callback (plot3)
+  session_.setPlot3DCurveCallback([this](const std::string& name, const std::vector<double>& x,
+                                         const std::vector<double>& y, const std::vector<double>& z) {
+    plot3d_.addCurve(name, x, y, z);
+    figure3dOpen_ = true;
+  });
 }
 
 void App::init() {
-  // Start clean - no hardcoded demo plots or scripts
   fontManager_.updateFontIfNeeded();
 }
 
@@ -68,7 +75,7 @@ void App::drawFrame() {
     plot3d_.render("Figure 2 (3D View)", &figure3dOpen_);
   }
 
-  // Settings / Preferences Dialog
+  // Preferences & Settings Dialog
   if (showSettings_) {
     settings_.render(&showSettings_, fontManager_, editor_, plot2d_, plot3d_);
   }
@@ -97,7 +104,6 @@ void App::drawDockspace() {
   ImGuiID dockspace_id = ImGui::GetID("OpenMatDockSpace");
   ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
 
-  // Default MATLAB layout on first launch
   if (firstLayout_) {
     firstLayout_ = false;
     ImGuiDockNode* node = ImGui::DockBuilderGetNode(dockspace_id);
@@ -169,18 +175,26 @@ void App::drawToolstrip() {
       if (ImGui::MenuItem("3D View Window")) {
         figure3dOpen_ = true;
       }
+      if (ImGui::MenuItem("Add 3D Basis Vectors")) {
+        plot3d_.addVector("X", 2.0f, 0.0f, 0.0f);
+        plot3d_.addVector("Y", 0.0f, 2.0f, 0.0f);
+        plot3d_.addVector("Z", 0.0f, 0.0f, 2.0f);
+        figure3dOpen_ = true;
+      }
       if (ImGui::MenuItem("Clear All Plots")) {
         plot2d_.clear();
+        plot3d_.clearCurves();
+        plot3d_.clearVectors();
       }
       ImGui::EndMenu();
     }
 
-    // Direct Settings button in toolstrip for instant visibility
+    // Direct Settings button
     if (ImGui::MenuItem(" Settings ")) {
       showSettings_ = true;
     }
 
-    // Direct Run button in toolstrip
+    // Direct Run button
     if (ImGui::MenuItem(" Run (F5) ")) {
       executeEditorCode();
     }
