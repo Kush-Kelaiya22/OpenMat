@@ -16,6 +16,7 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d
   style.FrameRounding = 3.0f;
   style.TabRounding = 3.0f;
   style.ScrollbarRounding = 3.0f;
+  style.WindowMinSize = ImVec2(160.0f, 90.0f);
 
   if (theme == UITheme::DarkMode) {
     ImGui::StyleColorsDark();
@@ -92,6 +93,7 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
   if (!p_open || !*p_open) return;
 
   ImGui::SetNextWindowSize(ImVec2(540, 440), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSizeConstraints(ImVec2(400.0f, 320.0f), ImVec2(1920.0f, 1080.0f));
   if (ImGui::Begin("Preferences & Settings", p_open)) {
     if (ImGui::BeginTabBar("SettingsTabs")) {
       // Tab 1: Fonts & Appearance
@@ -201,13 +203,17 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
           {"Ctrl+-", "Decrease Font Size", "Appearance", "Decrease application font size by 1 px"},
         };
 
+        float tableHeight = ImGui::GetContentRegionAvail().y - 20.0f;
+        if (tableHeight < 150.0f) tableHeight = 150.0f;
+
         ImGuiTableFlags tableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
-                                     ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY;
-        if (ImGui::BeginTable("ShortcutsTable", 4, tableFlags, ImVec2(0, 240))) {
-          ImGui::TableSetupColumn("Key / Shortcut", ImGuiTableColumnFlags_WidthFixed, 110.0f);
-          ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 140.0f);
+                                     ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY |
+                                     ImGuiTableFlags_ScrollX;
+        if (ImGui::BeginTable("ShortcutsTable", 4, tableFlags, ImVec2(0, tableHeight))) {
+          ImGui::TableSetupColumn("Key / Shortcut", ImGuiTableColumnFlags_WidthFixed, 105.0f);
+          ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 135.0f);
           ImGui::TableSetupColumn("Category", ImGuiTableColumnFlags_WidthFixed, 80.0f);
-          ImGui::TableSetupColumn("Description", ImGuiTableColumnFlags_WidthStretch);
+          ImGui::TableSetupColumn("Description", ImGuiTableColumnFlags_WidthStretch, 180.0f);
           ImGui::TableHeadersRow();
 
           for (const auto& s : shortcuts) {

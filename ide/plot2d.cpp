@@ -111,40 +111,48 @@ void Plot2D::render(const char* title, bool* p_open) {
     return;
   }
 
-  // Navigation & View Toolbar
+  auto responsiveSameLine = [](float nextItemWidth) {
+    if (ImGui::GetContentRegionAvail().x >= nextItemWidth + ImGui::GetStyle().ItemSpacing.x + 4.0f) {
+      ImGui::SameLine();
+    }
+  };
+
+  // Navigation & View Toolbar with responsive layout
   if (ImGui::Button("Reset View")) {
     resetView();
   }
-  ImGui::SameLine();
+  responsiveSameLine(90.0f);
   if (ImGui::Button("Zoom In (+)")) {
     zoomBy(1.25f);
   }
-  ImGui::SameLine();
+  responsiveSameLine(95.0f);
   if (ImGui::Button("Zoom Out (-)")) {
     zoomBy(0.80f);
   }
-  ImGui::SameLine();
+  responsiveSameLine(60.0f);
   ImGui::Checkbox("Grid", &showGrid);
-  ImGui::SameLine();
+  responsiveSameLine(65.0f);
   ImGui::Checkbox("Minor", &showMinorGrid);
-  ImGui::SameLine();
+  responsiveSameLine(110.0f);
   ImGui::Checkbox("Intersections", &showIntersections);
-  ImGui::SameLine();
+  responsiveSameLine(80.0f);
   if (ImGui::Button("Clear Tips")) {
     activeTips_.clear();
   }
-  ImGui::SameLine();
+  responsiveSameLine(100.0f);
   if (ImGui::Button(showFormatPanel ? "Hide Format" : "Format Lines")) {
     showFormatPanel = !showFormatPanel;
   }
-  ImGui::SameLine();
-  ImGui::TextDisabled("| Pan: Drag LMB | Zoom: Scroll Wheel | Box: Drag RMB");
+  if (ImGui::GetContentRegionAvail().x > 260.0f) {
+    ImGui::SameLine();
+    ImGui::TextDisabled("| Drag LMB: Pan | Wheel: Zoom");
+  }
 
   // Optional Line Formatting & Customization Panel
   if (showFormatPanel && !seriesList_.empty()) {
     ImGui::Separator();
     ImGui::Text("Line Formatting:");
-    ImGui::SameLine();
+    responsiveSameLine(120.0f);
 
     std::vector<const char*> names;
     for (const auto& s : seriesList_) names.push_back(s.name.c_str());
@@ -154,13 +162,13 @@ void Plot2D::render(const char* title, bool* p_open) {
 
     if (selectedSeriesIdx_ >= 0 && selectedSeriesIdx_ < static_cast<int>(seriesList_.size())) {
       auto& curSeries = seriesList_[selectedSeriesIdx_];
-      ImGui::SameLine();
+      responsiveSameLine(110.0f);
       ImGui::SetNextItemWidth(100.0f);
       ImGui::ColorEdit3("Color", (float*)&curSeries.color, ImGuiColorEditFlags_NoInputs);
-      ImGui::SameLine();
+      responsiveSameLine(90.0f);
       ImGui::SetNextItemWidth(80.0f);
       ImGui::SliderFloat("Thickness", &curSeries.thickness, 1.0f, 8.0f, "%.1f");
-      ImGui::SameLine();
+      responsiveSameLine(100.0f);
       ImGui::SetNextItemWidth(90.0f);
       const char* markers[] = {"No Marker", "Circle", "Diamond", "Square"};
       ImGui::Combo("Marker", &curSeries.marker, markers, 4);
@@ -169,12 +177,16 @@ void Plot2D::render(const char* title, bool* p_open) {
 
   ImGui::Separator();
 
-  // Interactive ImPlot Canvas
+  // Interactive ImPlot Canvas with guaranteed minimum dimensions
   if (!showMinorGrid) {
     ImPlot::PushStyleVar(ImPlotStyleVar_MinorAlpha, 0.0f);
   }
 
-  if (ImPlot::BeginPlot("##Plot2DCanvas", ImVec2(-1, -1))) {
+  ImVec2 avail = ImGui::GetContentRegionAvail();
+  if (avail.x < 100.0f) avail.x = 100.0f;
+  if (avail.y < 80.0f) avail.y = 80.0f;
+
+  if (ImPlot::BeginPlot("##Plot2DCanvas", avail)) {
     ImPlotAxisFlags xFlags = showGrid ? ImPlotAxisFlags_None : ImPlotAxisFlags_NoGridLines;
     ImPlotAxisFlags yFlags = showGrid ? ImPlotAxisFlags_None : ImPlotAxisFlags_NoGridLines;
 

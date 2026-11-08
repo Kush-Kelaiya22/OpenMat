@@ -195,6 +195,7 @@ void App::drawFrame() {
 
 void App::drawHelpModal() {
   ImGui::SetNextWindowSize(ImVec2(560, 480), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSizeConstraints(ImVec2(380.0f, 280.0f), ImVec2(1920.0f, 1080.0f));
   if (ImGui::Begin("Keyboard Shortcuts & Help (F1)", &showHelpModal_)) {
     ImGui::TextDisabled("Quick Reference for Function Keys and Global Keyboard Shortcuts");
     ImGui::Separator();
@@ -224,11 +225,14 @@ void App::drawHelpModal() {
       {"Ctrl+-", "Zoom Out Text", "Decrease application font size"}
     };
 
-    ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
-    if (ImGui::BeginTable("HelpTable", 3, flags, ImVec2(0, 340))) {
-      ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, 110.0f);
-      ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 140.0f);
-      ImGui::TableSetupColumn("Description", ImGuiTableColumnFlags_WidthStretch);
+    float tableHeight = ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() - 10.0f;
+    if (tableHeight < 120.0f) tableHeight = 120.0f;
+
+    ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX;
+    if (ImGui::BeginTable("HelpTable", 3, flags, ImVec2(0, tableHeight))) {
+      ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, 105.0f);
+      ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 135.0f);
+      ImGui::TableSetupColumn("Description", ImGuiTableColumnFlags_WidthStretch, 180.0f);
       ImGui::TableHeadersRow();
 
       for (const auto& e : entries) {
@@ -290,7 +294,7 @@ void App::drawDockspace() {
       ImGui::DockBuilderSplitNode(right, ImGuiDir_Up, 0.60f, &rightTop, &rightBot);
 
       ImGui::DockBuilderDockWindow("Current Folder", left);
-      ImGui::DockBuilderDockWindow("Editor: untitled.m", midTop);
+      ImGui::DockBuilderDockWindow("OpenMatEditor", midTop);
       ImGui::DockBuilderDockWindow("Figure 1 (2D Plot)", midTop);
       ImGui::DockBuilderDockWindow("Figure 2 (3D View)", midTop);
       ImGui::DockBuilderDockWindow("Command Window", midBot);
@@ -422,11 +426,15 @@ void App::drawToolstrip() {
       executeSelectedCode();
     }
 
-    // Right-aligned hardware status
-    float statusWidth = 280.0f;
-    ImGui::SameLine(ImGui::GetWindowWidth() - statusWidth);
-    auto dev = backend::getDeviceInfo();
-    ImGui::TextDisabled("GPU: %s", dev.hasCuda ? dev.deviceName.c_str() : "CPU Mode");
+    // Right-aligned hardware status (only rendered if horizontal space is available without overlapping)
+    float currentX = ImGui::GetCursorPosX();
+    float totalWidth = ImGui::GetWindowWidth();
+    float statusWidth = 270.0f;
+    if (totalWidth > currentX + statusWidth + 15.0f) {
+      ImGui::SameLine(totalWidth - statusWidth);
+      auto dev = backend::getDeviceInfo();
+      ImGui::TextDisabled("GPU: %s", dev.hasCuda ? dev.deviceName.c_str() : "CPU Mode");
+    }
 
     ImGui::EndMenuBar();
   }
@@ -439,11 +447,11 @@ void App::drawWorkspace() {
 
   ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                           ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY |
-                          ImGuiTableFlags_Sortable;
+                          ImGuiTableFlags_ScrollX;
 
   if (ImGui::BeginTable("WorkspaceTable", 5, flags)) {
-    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 80.0f);
-    ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 75.0f);
+    ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 120.0f);
     ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 65.0f);
     ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthFixed, 65.0f);
     ImGui::TableSetupColumn("Device", ImGuiTableColumnFlags_WidthFixed, 55.0f);
@@ -480,7 +488,7 @@ void App::drawCurrentFolder() {
   std::error_code ec;
   fs::path currentPath = fs::current_path(ec);
 
-  ImGui::TextDisabled("Path: %s", currentPath.string().c_str());
+  ImGui::TextWrapped("Path: %s", currentPath.string().c_str());
   ImGui::Separator();
 
   for (const auto& entry : fs::directory_iterator(currentPath, ec)) {

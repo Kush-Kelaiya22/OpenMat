@@ -338,64 +338,72 @@ void Plot3D::render(const char* title, bool* p_open) {
     return;
   }
 
-  // Navigation & Control Toolbar
+  auto responsiveSameLine = [](float nextItemWidth) {
+    if (ImGui::GetContentRegionAvail().x >= nextItemWidth + ImGui::GetStyle().ItemSpacing.x + 4.0f) {
+      ImGui::SameLine();
+    }
+  };
+
+  // Navigation & Control Toolbar with responsive wrapping
   if (ImGui::Button("Reset View")) {
     resetView();
   }
-  ImGui::SameLine();
+  responsiveSameLine(90.0f);
   if (ImGui::Button("Zoom In (+)")) {
     zoom = std::clamp(zoom * 1.25f, 0.15f, 25.0f);
   }
-  ImGui::SameLine();
+  responsiveSameLine(95.0f);
   if (ImGui::Button("Zoom Out (-)")) {
     zoom = std::clamp(zoom * 0.80f, 0.15f, 25.0f);
   }
-  ImGui::SameLine();
+  responsiveSameLine(60.0f);
   ImGui::Checkbox("Grid", &showGrid);
-  ImGui::SameLine();
+  responsiveSameLine(60.0f);
   ImGui::Checkbox("Box", &showBox);
-  ImGui::SameLine();
+  responsiveSameLine(120.0f);
   if (ImGui::Button(showTransformPanel_ ? "Hide Rotations" : "Transform / Vectors")) {
     showTransformPanel_ = !showTransformPanel_;
   }
-  ImGui::SameLine();
+  responsiveSameLine(95.0f);
   ImGui::SetNextItemWidth(90.0f);
   int currentMode = static_cast<int>(mode);
   const char* modeNames[] = {"Surface", "Wireframe", "Points"};
   if (ImGui::Combo("##Mode", &currentMode, modeNames, 3)) {
     mode = static_cast<Plot3DMode>(currentMode);
   }
-  ImGui::SameLine();
+  responsiveSameLine(95.0f);
   ImGui::SetNextItemWidth(90.0f);
   int currentCmap = static_cast<int>(colormap);
   const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot"};
   if (ImGui::Combo("##Colormap", &currentCmap, cmapNames, 4)) {
     colormap = static_cast<Colormap>(currentCmap);
   }
-  ImGui::SameLine();
-  ImGui::TextDisabled("Az: %.1f | El: %.1f | Zoom: %.2fx", azimuth, elevation, zoom);
+  if (ImGui::GetContentRegionAvail().x > 200.0f) {
+    ImGui::SameLine();
+    ImGui::TextDisabled("Az: %.0f | El: %.0f | Zoom: %.2fx", azimuth, elevation, zoom);
+  }
 
-  // Interactive Rotations & Vector Controls Panel
+  // Interactive Rotations & Vector Controls Panel with responsive flow
   if (showTransformPanel_) {
     ImGui::Separator();
     ImGui::Text("Object Rotations (Degrees):");
-    ImGui::SameLine();
+    responsiveSameLine(105.0f);
     ImGui::SetNextItemWidth(100.0f);
     ImGui::SliderFloat("Rot X", &rotAngleX, -180.0f, 180.0f, "%.0f");
-    ImGui::SameLine();
+    responsiveSameLine(105.0f);
     ImGui::SetNextItemWidth(100.0f);
     ImGui::SliderFloat("Rot Y", &rotAngleY, -180.0f, 180.0f, "%.0f");
-    ImGui::SameLine();
+    responsiveSameLine(105.0f);
     ImGui::SetNextItemWidth(100.0f);
     ImGui::SliderFloat("Rot Z", &rotAngleZ, -180.0f, 180.0f, "%.0f");
 
-    ImGui::SameLine();
+    responsiveSameLine(105.0f);
     if (ImGui::SmallButton("Add XYZ Basis")) {
       addVector("X-axis", 2.0f, 0.0f, 0.0f);
       addVector("Y-axis", 0.0f, 2.0f, 0.0f);
       addVector("Z-axis", 0.0f, 0.0f, 2.0f);
     }
-    ImGui::SameLine();
+    responsiveSameLine(95.0f);
     if (ImGui::SmallButton("Clear Vectors")) {
       clearVectors();
     }
@@ -417,6 +425,9 @@ void Plot3D::render(const char* title, bool* p_open) {
 
   drawList->AddRectFilled(canvasPos, ImVec2(canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y), bgCol);
   drawList->AddRect(canvasPos, ImVec2(canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y), borderCol);
+
+  // Push clip rect to ensure 3D projection never bleeds over toolbars or neighboring docked windows
+  drawList->PushClipRect(canvasPos, ImVec2(canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y), true);
 
   ImGui::InvisibleButton("3d_canvas", canvasSize);
   bool isHovered = ImGui::IsItemHovered();
@@ -634,6 +645,7 @@ void Plot3D::render(const char* title, bool* p_open) {
     drawList->AddText(ImVec2(boxPos.x + 6.0f, boxPos.y + 4.0f), tipTextCol, tipText.c_str());
   }
 
+  drawList->PopClipRect();
   ImGui::End();
 }
 

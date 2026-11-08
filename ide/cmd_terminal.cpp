@@ -63,20 +63,27 @@ int CommandTerminal::inputCallback(ImGuiInputTextCallbackData* data) {
 void CommandTerminal::render(const char* title, const std::function<void(const std::string&)>& onExecute) {
   ImGui::Begin(title);
 
-  // Terminal toolbar options
+  // Terminal toolbar options with responsive layout
   ImGui::Checkbox("Word Wrap", &wordWrap);
   ImGui::SameLine();
   if (ImGui::SmallButton("Clear")) {
     clear();
   }
-  ImGui::SameLine();
-  ImGui::TextDisabled("| Use Up/Down arrows to recall history");
+  if (ImGui::GetContentRegionAvail().x > 220.0f) {
+    ImGui::SameLine();
+    ImGui::TextDisabled("| Use Up/Down arrows for history");
+  }
 
   ImGui::Separator();
 
-  float footerHeight = ImGui::GetFrameHeightWithSpacing() + 6.0f;
+  // Dynamically compute scroll area so footer input prompt never overlaps
+  float footerHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y + 4.0f;
+  ImVec2 avail = ImGui::GetContentRegionAvail();
+  float scrollHeight = avail.y - footerHeight;
+  if (scrollHeight < 30.0f) scrollHeight = 30.0f;
+
   ImGuiWindowFlags childFlags = wordWrap ? 0 : ImGuiWindowFlags_HorizontalScrollbar;
-  ImGui::BeginChild("TerminalScrollRegion", ImVec2(0, -footerHeight), false, childFlags);
+  ImGui::BeginChild("TerminalScrollRegion", ImVec2(0, scrollHeight), false, childFlags);
 
   if (wordWrap) {
     ImGui::PushTextWrapPos(0.0f);
@@ -84,11 +91,11 @@ void CommandTerminal::render(const char* title, const std::function<void(const s
 
   for (const auto& line : lines_) {
     if (line.isError) {
-      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(230, 40, 40, 255));
+      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(230, 50, 50, 255));
       ImGui::TextUnformatted(line.text.c_str());
       ImGui::PopStyleColor();
     } else if (line.isCommand) {
-      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(20, 100, 200, 255));
+      ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(50, 150, 250, 255));
       ImGui::TextUnformatted(line.text.c_str());
       ImGui::PopStyleColor();
     } else {
@@ -108,12 +115,15 @@ void CommandTerminal::render(const char* title, const std::function<void(const s
 
   ImGui::Separator();
 
-  // Command prompt fx >>
+  // Command prompt fx >> with auto-scaling input box
   ImGui::AlignTextToFramePadding();
-  ImGui::TextColored(ImVec4(0.1f, 0.45f, 0.85f, 1.0f), "fx >>");
+  ImGui::TextColored(ImVec4(0.1f, 0.5f, 0.9f, 1.0f), "fx >>");
   ImGui::SameLine();
 
-  ImGui::PushItemWidth(-1);
+  float inputWidth = ImGui::GetContentRegionAvail().x;
+  if (inputWidth < 40.0f) inputWidth = 40.0f;
+  ImGui::SetNextItemWidth(inputWidth);
+
   ImGuiInputTextFlags inputFlags = ImGuiInputTextFlags_EnterReturnsTrue |
                                   ImGuiInputTextFlags_CallbackHistory;
 
@@ -136,7 +146,6 @@ void CommandTerminal::render(const char* title, const std::function<void(const s
     }
     reclaimFocus_ = true;
   }
-  ImGui::PopItemWidth();
 
   ImGui::End();
 }

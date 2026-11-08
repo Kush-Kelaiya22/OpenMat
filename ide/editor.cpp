@@ -205,36 +205,48 @@ void CodeEditor::render(const char* title, bool* p_open) {
     isModified_ = true;
   }
 
-  std::string windowTitle = std::string(title) + ": " + filePath_ + (isModified_ ? " *" : "");
+  (void)title;
+  std::string windowTitle = "Editor: " + filePath_ + (isModified_ ? " *###OpenMatEditor" : "###OpenMatEditor");
   ImGui::Begin(windowTitle.c_str(), p_open);
 
-  // Status and quick action toolbar with shortcut labels
+  auto responsiveSameLine = [](float nextItemWidth) {
+    if (ImGui::GetContentRegionAvail().x >= nextItemWidth + ImGui::GetStyle().ItemSpacing.x + 4.0f) {
+      ImGui::SameLine();
+    }
+  };
+
+  // Status and quick action toolbar with responsive wrapping
   if (ImGui::Button("Run (F5)")) {
     // caller handles F5
   }
-  ImGui::SameLine();
+  responsiveSameLine(90.0f);
   if (ImGui::Button("Eval Sel (F9)")) {
     // caller handles F9
   }
-  ImGui::SameLine();
-  if (ImGui::Button("Toggle Breakpoint (F12)")) {
+  responsiveSameLine(125.0f);
+  if (ImGui::Button("Breakpoint (F12)")) {
     toggleBreakpointAtCursor();
   }
-  ImGui::SameLine();
+  responsiveSameLine(90.0f);
   if (ImGui::Button("Save (Ctrl+S)")) {
     saveToFile();
   }
-  ImGui::SameLine();
+  responsiveSameLine(55.0f);
   if (ImGui::Button("Clear")) {
     clear();
   }
-  ImGui::SameLine();
-  ImGui::TextDisabled("| Ln %d, Col %d | %d lines", getCursorLine(), getCursorColumn(), editor_.GetTotalLines());
+  if (ImGui::GetContentRegionAvail().x > 180.0f) {
+    ImGui::SameLine();
+    ImGui::TextDisabled("| Ln %d, Col %d | %d lines", getCursorLine(), getCursorColumn(), editor_.GetTotalLines());
+  }
 
   ImGui::Separator();
 
-  // Render real-time syntax-highlighted editor
-  editor_.Render("CodeEditorArea");
+  // Render real-time syntax-highlighted editor taking full remaining available space
+  ImVec2 avail = ImGui::GetContentRegionAvail();
+  if (avail.x < 50.0f) avail.x = 50.0f;
+  if (avail.y < 50.0f) avail.y = 50.0f;
+  editor_.Render("CodeEditorArea", avail);
 
   ImGui::End();
 }
