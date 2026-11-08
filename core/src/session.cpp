@@ -60,7 +60,9 @@ std::string getHelpText(const std::string& topic) {
       "    plot3      - 3-D curve plot: plot3(x, y, z) or plot3(x, y, z1, z2)\n"
       "    surf       - 3-D shaded surface plot with orbit camera\n"
       "    mesh       - 3-D wireframe mesh plot\n"
-      "    peaks      - Example 3-D surface function\n\n"
+      "    peaks      - Example 3-D surface function\n"
+      "    saveas     - Save figure as image (PNG/BMP) or video (AVI): saveas('plot.png')\n"
+      "    exportgraphics - Export plot graphic to file: exportgraphics('plot.png')\n\n"
       "  Numerical Precision & Format:\n"
       "    format short - Standard 4 decimal digit display\n"
       "    format long  - Full 15-16 decimal digit IEEE double precision\n\n"
@@ -119,6 +121,19 @@ std::string getHelpText(const std::string& topic) {
       "  - Orbit camera with full 360 rotation and zoom\n\n"
       "  Example:\n"
       "    surf(peaks)\n";
+  }
+
+  if (t == "saveas" || t == "exportgraphics") {
+    return
+      "SAVEAS / EXPORTGRAPHICS  Save plot figures as image or video files (PNG, BMP, AVI).\n\n"
+      "  saveas('plot.png') exports active figure to a lossless PNG image.\n"
+      "  saveas('plot.bmp') exports active figure to a BMP image.\n"
+      "  saveas('turntable.avi') exports 3D view to a 360-degree turntable video.\n"
+      "  saveas('animation.avi') exports 2D view to an animation video.\n\n"
+      "  Example:\n"
+      "    surf(peaks)\n"
+      "    saveas('peaks.png')\n"
+      "    saveas('orbit.avi')\n";
   }
 
   if (t == "format") {

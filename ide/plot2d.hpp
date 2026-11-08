@@ -1,8 +1,10 @@
 #pragma once
 #include <string>
 #include <vector>
+#include <chrono>
 #include "imgui.h"
 #include "implot.h"
+#include "media_export.hpp"
 
 namespace openmat::ide {
 
@@ -51,8 +53,18 @@ public:
 
   void setDarkMode(bool dark) { isDark_ = dark; }
   void resetView() { needResetView_ = true; }
-  void zoomBy(float factor) { zoomFactor_ *= factor; }
+  void zoomBy(double factor);
+  void zoomX(double factor);
+  void zoomY(double factor);
   void recomputeIntersections();
+
+  // Media Save and Recording
+  bool saveImage(const std::string& path = "plot2d.png");
+  bool startVideoRecording(const std::string& path = "plot2d_live.avi", int fps = 30);
+  bool startSweepAnimation(const std::string& path = "plot2d_sweep.avi", int totalFrames = 120, int fps = 30);
+  void stopVideoRecording();
+  bool isRecordingVideo() const { return recorder_.isRecording(); }
+  void showNotification(const std::string& msg);
 
 private:
   void findIntersections(const Series2D& s1, const Series2D& s2);
@@ -64,7 +76,23 @@ private:
 
   bool isDark_ = true;
   bool needResetView_ = false;
-  float zoomFactor_ = 1.0f;
+
+  // Zoom control
+  bool hasPendingZoom_ = false;
+  double pendingZoomFactorX_ = 1.0;
+  double pendingZoomFactorY_ = 1.0;
+
+  // Media export & recording
+  MediaRecorderState recorder_;
+  float canvasScreenX_ = 0.0f;
+  float canvasScreenY_ = 0.0f;
+  float canvasWidth_ = 0.0f;
+  float canvasHeight_ = 0.0f;
+  std::string statusToast_;
+  std::chrono::steady_clock::time_point toastTime_;
+  bool showSaveModal_ = false;
+  char saveFilenameBuf_[256] = "plot2d.png";
+  char saveVideoFilenameBuf_[256] = "plot2d_video.avi";
 };
 
 } // namespace openmat::ide

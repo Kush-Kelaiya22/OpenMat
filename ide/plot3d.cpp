@@ -28,6 +28,81 @@ void Plot3D::resetView() {
   showDataTip_ = false;
 }
 
+void Plot3D::zoomIn(float factor) {
+  if (factor <= 0.0f) factor = 1.25f;
+  zoom = std::clamp(zoom * factor, 0.10f, 50.0f);
+}
+
+void Plot3D::zoomOut(float factor) {
+  if (factor <= 0.0f) factor = 1.25f;
+  zoom = std::clamp(zoom / factor, 0.10f, 50.0f);
+}
+
+bool Plot3D::saveImage(const std::string& path) {
+  if (canvasWidth_ <= 0.0f || canvasHeight_ <= 0.0f) {
+    showNotification("Error: 3D canvas not rendered yet.");
+    return false;
+  }
+  ImGuiIO& io = ImGui::GetIO();
+  float scaleX = io.DisplayFramebufferScale.x;
+  float scaleY = io.DisplayFramebufferScale.y;
+  int winH = static_cast<int>(io.DisplaySize.y);
+  bool ok = saveFramebufferToImage(path, canvasScreenX_, canvasScreenY_, canvasWidth_, canvasHeight_, winH, scaleX, scaleY);
+  if (ok) {
+    showNotification("Saved 3D image: " + path);
+  } else {
+    showNotification("Failed to save 3D image: " + path);
+  }
+  return ok;
+}
+
+bool Plot3D::startTurntableRecording(const std::string& path, int totalFrames, int fps) {
+  if (canvasWidth_ <= 0.0f || canvasHeight_ <= 0.0f) {
+    showNotification("Error: 3D canvas not rendered yet.");
+    return false;
+  }
+  ImGuiIO& io = ImGui::GetIO();
+  int w = static_cast<int>(canvasWidth_ * io.DisplayFramebufferScale.x);
+  int h = static_cast<int>(canvasHeight_ * io.DisplayFramebufferScale.y);
+  turntableStartAzimuth_ = azimuth;
+  bool ok = recorder_.startTurntable(path, w, h, totalFrames, fps);
+  if (ok) {
+    showNotification("Rendering 360 Turntable Video (" + std::to_string(totalFrames) + " frames)...");
+  } else {
+    showNotification("Failed to start turntable video: " + path);
+  }
+  return ok;
+}
+
+bool Plot3D::startLiveRecording(const std::string& path, int fps) {
+  if (canvasWidth_ <= 0.0f || canvasHeight_ <= 0.0f) {
+    showNotification("Error: 3D canvas not rendered yet.");
+    return false;
+  }
+  ImGuiIO& io = ImGui::GetIO();
+  int w = static_cast<int>(canvasWidth_ * io.DisplayFramebufferScale.x);
+  int h = static_cast<int>(canvasHeight_ * io.DisplayFramebufferScale.y);
+  bool ok = recorder_.startLiveRecording(path, w, h, fps);
+  if (ok) {
+    showNotification("Started live 3D recording: " + path);
+  } else {
+    showNotification("Failed to start live recording: " + path);
+  }
+  return ok;
+}
+
+void Plot3D::stopRecording() {
+  if (recorder_.isRecording()) {
+    recorder_.stop();
+    showNotification(recorder_.statusMessage());
+  }
+}
+
+void Plot3D::showNotification(const std::string& msg) {
+  statusToast_ = msg;
+  toastTime_ = std::chrono::steady_clock::now();
+}
+
 void Plot3D::setSurface(const SurfaceData& data) {
   surface_ = data;
   showDataTip_ = false;
@@ -652,7 +727,7 @@ void Plot3D::render(const char* title, bool* p_open) {
     }
   };
 
-  // Row 1: Camera Presets & Reset
+  // Row 1: Camera Presets, Zoom & Reset
   if (ImGui::Button("Reset View")) {
     resetView();
   }
@@ -678,12 +753,15 @@ void Plot3D::render(const char* title, bool* p_open) {
   }
   responsiveSameLine(90.0f);
   if (ImGui::Button("Zoom In (+)")) {
-    zoom = std::clamp(zoom * 1.25f, 0.15f, 25.0f);
+    zoomIn(1.25f);
   }
   responsiveSameLine(95.0f);
   if (ImGui::Button("Zoom Out (-)")) {
-    zoom = std::clamp(zoom * 0.80f, 0.15f, 25.0f);
+    zoomOut(1.25f);
   }
+  responsiveSameLine(115.0f);
+  ImGui::SetNextItemWidth(75.0f);
+  ImGui::SliderFloat("Zoom", &zoom, 0.15f, 10.0f, "%.2fx");
 
   // Row 2: Shading, Colormap, & Feature Toggles
   ImGui::SetNextItemWidth(110.0f);
@@ -715,6 +793,42 @@ void Plot3D::render(const char* title, bool* p_open) {
   responsiveSameLine(100.0f);
   ImGui::SetNextItemWidth(70.0f);
   ImGui::SliderFloat("Z-Scale", &zScale, 0.2f, 3.0f, "%.1fx");
+
+  // Row 3: Media Export (Images & Videos) & Transform Controls
+  if (ImGui::Button("Save Image")) {
+    saveImage("plot3d.png");
+  }
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Save 3D Graph as PNG image (plot3d.png)");
+  }
+  responsiveSameLine(115.0f);
+  if (!recorder_.isRecording()) {
+    if (ImGui::Button("360 Turntable Video")) {
+      startTurntableRecording("plot3d_turntable.avi", 120, 30);
+    }
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Automatically render 360-degree orbit rotation video (plot3d_turntable.avi)");
+    }
+    responsiveSameLine(95.0f);
+    if (ImGui::Button("Record Video")) {
+      startLiveRecording("plot3d_live.avi", 30);
+    }
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Record interactive 3D camera pan/orbit/zoom to AVI video (plot3d_live.avi)");
+    }
+  } else {
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 60, 60, 255));
+    if (recorder_.mode() == MediaRecorderState::Mode::TurntableRecording) {
+      ImGui::Text("TURNTABLE %d/%d f", recorder_.currentFrame(), recorder_.targetFrames());
+    } else {
+      ImGui::Text("REC %.1fs (%d f)", recorder_.durationSeconds(), recorder_.currentFrame());
+    }
+    ImGui::PopStyleColor();
+    responsiveSameLine(95.0f);
+    if (ImGui::Button("Stop & Save")) {
+      stopRecording();
+    }
+  }
   responsiveSameLine(120.0f);
   if (ImGui::Button(showTransformPanel_ ? "Hide Controls" : "Controls & Light")) {
     showTransformPanel_ = !showTransformPanel_;
@@ -788,17 +902,37 @@ void Plot3D::render(const char* title, bool* p_open) {
   bool isHovered = ImGui::IsItemHovered();
   ImVec2 mousePos = ImGui::GetMousePos();
 
+  canvasScreenX_ = canvasPos.x;
+  canvasScreenY_ = canvasPos.y;
+  canvasWidth_ = canvasSize.x;
+  canvasHeight_ = canvasSize.y;
+
   // Center and Scale computation
   ImVec2 center(canvasPos.x + canvasSize.x * 0.5f, canvasPos.y + canvasSize.y * 0.5f);
   float scale = std::min(canvasSize.x, canvasSize.y) * 0.12f * zoom;
 
-  // Mouse Interaction: Zoom in/out via Wheel & Click-and-Hold Drag
+  // Turntable animation step
+  if (recorder_.mode() == MediaRecorderState::Mode::TurntableRecording) {
+    azimuth += 360.0f / static_cast<float>(recorder_.targetFrames());
+    while (azimuth > 180.0f) azimuth -= 360.0f;
+    while (azimuth < -180.0f) azimuth += 360.0f;
+  }
+
+  // Mouse Interaction: Smooth cursor-anchored zoom via wheel & hotkeys
   if (isHovered) {
     float wheel = ImGui::GetIO().MouseWheel;
     if (wheel != 0.0f) {
-      zoom *= (wheel > 0 ? 1.15f : 0.87f);
-      zoom = std::clamp(zoom, 0.15f, 25.0f);
+      float factor = (wheel > 0.0f ? 1.15f : 0.87f);
+      float oldZoom = zoom;
+      zoom = std::clamp(zoom * factor, 0.10f, 50.0f);
+      float actualFactor = zoom / oldZoom;
+      pan.x = (mousePos.x - center.x) - actualFactor * (mousePos.x - center.x - pan.x);
+      pan.y = (mousePos.y - center.y) - actualFactor * (mousePos.y - center.y - pan.y);
     }
+
+    if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) zoomIn(1.25f);
+    if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) zoomOut(1.25f);
+    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) resetView();
 
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
       isDragging_ = true;
@@ -1052,6 +1186,33 @@ void Plot3D::render(const char* title, bool* p_open) {
     drawList->AddRectFilled(boxPos, ImVec2(boxPos.x + boxSize.x, boxPos.y + boxSize.y), tipBg, 4.0f);
     drawList->AddRect(boxPos, ImVec2(boxPos.x + boxSize.x, boxPos.y + boxSize.y), tipBorder, 4.0f);
     drawList->AddText(ImVec2(boxPos.x + 6.0f, boxPos.y + 4.0f), tipTextCol, tipText.c_str());
+  }
+
+  // 8. Capture Frame for Video Recording
+  if (recorder_.isRecording()) {
+    ImGuiIO& io = ImGui::GetIO();
+    recorder_.captureFrame(canvasScreenX_, canvasScreenY_, canvasWidth_, canvasHeight_,
+                           static_cast<int>(io.DisplaySize.y), io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
+    if (!recorder_.isRecording()) {
+      showNotification(recorder_.statusMessage());
+    }
+  }
+
+  // 9. Floating Status Notification Toast
+  if (!statusToast_.empty()) {
+    auto now = std::chrono::steady_clock::now();
+    auto elapsedSec = std::chrono::duration_cast<std::chrono::seconds>(now - toastTime_).count();
+    if (elapsedSec < 5) {
+      ImVec2 tSize = ImGui::CalcTextSize(statusToast_.c_str());
+      ImVec2 tPos(canvasScreenX_ + canvasWidth_ - tSize.x - 24.0f, canvasScreenY_ + 14.0f);
+      drawList->AddRectFilled(ImVec2(tPos.x - 8.0f, tPos.y - 5.0f), ImVec2(tPos.x + tSize.x + 8.0f, tPos.y + tSize.y + 5.0f),
+                              IM_COL32(18, 24, 34, 235), 4.0f);
+      drawList->AddRect(ImVec2(tPos.x - 8.0f, tPos.y - 5.0f), ImVec2(tPos.x + tSize.x + 8.0f, tPos.y + tSize.y + 5.0f),
+                        IM_COL32(60, 210, 120, 240), 4.0f, 0, 1.2f);
+      drawList->AddText(tPos, IM_COL32(80, 245, 145, 255), statusToast_.c_str());
+    } else {
+      statusToast_.clear();
+    }
   }
 
   drawList->PopClipRect();

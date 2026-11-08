@@ -1,7 +1,9 @@
 #pragma once
 #include <vector>
 #include <string>
+#include <chrono>
 #include "imgui.h"
+#include "media_export.hpp"
 
 namespace openmat::ide {
 
@@ -106,6 +108,18 @@ public:
   void setViewSide()      { azimuth = 90.0f;  elevation = 0.0f;  }
   void clearDataTip()     { showDataTip_ = false; isTipPinned_ = false; }
 
+  // Zoom helpers
+  void zoomIn(float factor = 1.25f);
+  void zoomOut(float factor = 1.25f);
+
+  // Media save & recording
+  bool saveImage(const std::string& path = "plot3d.png");
+  bool startTurntableRecording(const std::string& path = "plot3d_turntable.avi", int totalFrames = 120, int fps = 30);
+  bool startLiveRecording(const std::string& path = "plot3d_live.avi", int fps = 30);
+  void stopRecording();
+  bool isRecording() const { return recorder_.isRecording(); }
+  void showNotification(const std::string& msg);
+
 private:
   ImU32 getColorForHeight(double normalized, float lightingFactor = 1.0f, bool isBackface = false, float spec = 0.0f) const;
   ImVec2 project(float x, float y, float z, ImVec2 center, float scale) const;
@@ -144,6 +158,16 @@ private:
 
   bool showTransformPanel_ = false;
   int selectedCurveIdx_ = 0;
+
+  // Media recording & canvas bounds
+  MediaRecorderState recorder_;
+  float canvasScreenX_ = 0.0f;
+  float canvasScreenY_ = 0.0f;
+  float canvasWidth_ = 0.0f;
+  float canvasHeight_ = 0.0f;
+  std::string statusToast_;
+  std::chrono::steady_clock::time_point toastTime_;
+  float turntableStartAzimuth_ = 0.0f;
 };
 
 } // namespace openmat::ide

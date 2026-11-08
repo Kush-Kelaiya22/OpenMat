@@ -339,3 +339,16 @@ TEST(OpenMatBackend, DynamicGpuAndOffload) {
   }
 }
 
+TEST(OpenMatSession, SaveasHelpAndSyntax) {
+  Session s;
+  auto res = s.eval("help saveas");
+  EXPECT_TRUE(res.ok);
+  EXPECT_NE(res.output.find("SAVEAS"), std::string::npos);
+  EXPECT_NE(res.output.find("PNG"), std::string::npos);
+  EXPECT_NE(res.output.find("AVI"), std::string::npos);
+
+  auto resExp = s.eval("help exportgraphics");
+  EXPECT_TRUE(resExp.ok);
+  EXPECT_NE(resExp.output.find("EXPORTGRAPHICS"), std::string::npos);
+}
+

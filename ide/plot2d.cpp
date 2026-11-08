@@ -105,6 +105,89 @@ void Plot2D::findIntersections(const Series2D& s1, const Series2D& s2) {
   }
 }
 
+void Plot2D::zoomBy(double factor) {
+  if (factor <= 0.0) return;
+  pendingZoomFactorX_ *= factor;
+  pendingZoomFactorY_ *= factor;
+  hasPendingZoom_ = true;
+}
+
+void Plot2D::zoomX(double factor) {
+  if (factor <= 0.0) return;
+  pendingZoomFactorX_ *= factor;
+  hasPendingZoom_ = true;
+}
+
+void Plot2D::zoomY(double factor) {
+  if (factor <= 0.0) return;
+  pendingZoomFactorY_ *= factor;
+  hasPendingZoom_ = true;
+}
+
+bool Plot2D::saveImage(const std::string& path) {
+  if (canvasWidth_ <= 0.0f || canvasHeight_ <= 0.0f) {
+    showNotification("Error: Canvas not yet rendered.");
+    return false;
+  }
+  ImGuiIO& io = ImGui::GetIO();
+  float scaleX = io.DisplayFramebufferScale.x;
+  float scaleY = io.DisplayFramebufferScale.y;
+  int winH = static_cast<int>(io.DisplaySize.y);
+  bool ok = saveFramebufferToImage(path, canvasScreenX_, canvasScreenY_, canvasWidth_, canvasHeight_, winH, scaleX, scaleY);
+  if (ok) {
+    showNotification("Saved image: " + path);
+  } else {
+    showNotification("Failed to save image: " + path);
+  }
+  return ok;
+}
+
+bool Plot2D::startVideoRecording(const std::string& path, int fps) {
+  if (canvasWidth_ <= 0.0f || canvasHeight_ <= 0.0f) {
+    showNotification("Error: Canvas not yet rendered.");
+    return false;
+  }
+  ImGuiIO& io = ImGui::GetIO();
+  int w = static_cast<int>(canvasWidth_ * io.DisplayFramebufferScale.x);
+  int h = static_cast<int>(canvasHeight_ * io.DisplayFramebufferScale.y);
+  bool ok = recorder_.startLiveRecording(path, w, h, fps);
+  if (ok) {
+    showNotification("Recording video: " + path);
+  } else {
+    showNotification("Failed to start recording: " + path);
+  }
+  return ok;
+}
+
+bool Plot2D::startSweepAnimation(const std::string& path, int totalFrames, int fps) {
+  if (canvasWidth_ <= 0.0f || canvasHeight_ <= 0.0f) {
+    showNotification("Error: Canvas not yet rendered.");
+    return false;
+  }
+  ImGuiIO& io = ImGui::GetIO();
+  int w = static_cast<int>(canvasWidth_ * io.DisplayFramebufferScale.x);
+  int h = static_cast<int>(canvasHeight_ * io.DisplayFramebufferScale.y);
+  bool ok = recorder_.startSweep(path, w, h, totalFrames, fps);
+  if (ok) {
+    showNotification("Generating 2D animation video...");
+  } else {
+    showNotification("Failed to start sweep video: " + path);
+  }
+  return ok;
+}
+
+void Plot2D::stopVideoRecording() {
+  if (recorder_.isRecording()) {
+    recorder_.stop();
+    showNotification(recorder_.statusMessage());
+  }
+}
+
+void Plot2D::showNotification(const std::string& msg) {
+  statusToast_ = msg;
+  toastTime_ = std::chrono::steady_clock::now();
+}
+
 void Plot2D::render(const char* title, bool* p_open) {
   ImGui::Begin(title, p_open);
 
@@ -121,16 +204,25 @@ void Plot2D::render(const char* title, bool* p_open) {
   };
 
   // Navigation & View Toolbar with responsive layout
+  // Row 1: View Presets, Zoom Controls & Toggles
   if (ImGui::Button("Reset View")) {
     resetView();
   }
   responsiveSameLine(90.0f);
   if (ImGui::Button("Zoom In (+)")) {
-    zoomBy(1.25f);
+    zoomBy(1.25);
   }
   responsiveSameLine(95.0f);
   if (ImGui::Button("Zoom Out (-)")) {
-    zoomBy(0.80f);
+    zoomBy(0.80);
+  }
+  responsiveSameLine(75.0f);
+  if (ImGui::Button("Zoom X")) {
+    zoomX(1.25);
+  }
+  responsiveSameLine(75.0f);
+  if (ImGui::Button("Zoom Y")) {
+    zoomY(1.25);
   }
   responsiveSameLine(60.0f);
   ImGui::Checkbox("Grid", &showGrid);
@@ -146,13 +238,45 @@ void Plot2D::render(const char* title, bool* p_open) {
   if (ImGui::Button("Clear Tips")) {
     activeTips_.clear();
   }
+
+  // Row 2: Media Export (Images & Videos) & Formatting
+  if (ImGui::Button("Save Image")) {
+    saveImage("plot2d.png");
+  }
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Save 2D Graph as PNG image (plot2d.png)");
+  }
+  responsiveSameLine(100.0f);
+  if (!recorder_.isRecording()) {
+    if (ImGui::Button("Record Video")) {
+      startVideoRecording("plot2d_live.avi", 30);
+    }
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Record interactive 2D pan/zoom to AVI video (plot2d_live.avi)");
+    }
+    responsiveSameLine(95.0f);
+    if (ImGui::Button("Sweep Video")) {
+      startSweepAnimation("plot2d_sweep.avi", 120, 30);
+    }
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("Automatically generate 120-frame animation sweep video (plot2d_sweep.avi)");
+    }
+  } else {
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 60, 60, 255));
+    ImGui::Text("REC %.1fs (%d f)", recorder_.durationSeconds(), recorder_.currentFrame());
+    ImGui::PopStyleColor();
+    responsiveSameLine(95.0f);
+    if (ImGui::Button("Stop & Save")) {
+      stopVideoRecording();
+    }
+  }
   responsiveSameLine(100.0f);
   if (ImGui::Button(showFormatPanel ? "Hide Format" : "Format Lines")) {
     showFormatPanel = !showFormatPanel;
   }
-  if (ImGui::GetContentRegionAvail().x > 260.0f) {
+  if (ImGui::GetContentRegionAvail().x > 220.0f) {
     ImGui::SameLine();
-    ImGui::TextDisabled("| Drag LMB: Pan | Wheel: Zoom");
+    ImGui::TextDisabled("| Wheel: Zoom | RMB Drag: Box Zoom");
   }
 
   // Optional Line Formatting & Customization Panel
@@ -194,11 +318,41 @@ void Plot2D::render(const char* title, bool* p_open) {
   if (avail.y < 80.0f) avail.y = 80.0f;
 
   if (ImPlot::BeginPlot("##Plot2DCanvas", avail)) {
+    ImVec2 pPos = ImPlot::GetPlotPos();
+    ImVec2 pSize = ImPlot::GetPlotSize();
+    canvasScreenX_ = pPos.x;
+    canvasScreenY_ = pPos.y;
+    canvasWidth_ = pSize.x;
+    canvasHeight_ = pSize.y;
+
     ImPlotAxisFlags xFlags = showGrid ? ImPlotAxisFlags_None : ImPlotAxisFlags_NoGridLines;
     ImPlotAxisFlags yFlags = showGrid ? ImPlotAxisFlags_None : ImPlotAxisFlags_NoGridLines;
 
     ImPlot::SetupAxis(ImAxis_X1, "X", xFlags);
     ImPlot::SetupAxis(ImAxis_Y1, "Y", yFlags);
+
+    if (hasPendingZoom_) {
+      ImPlotRect lims = ImPlot::GetPlotLimits();
+      double cx = (lims.X.Min + lims.X.Max) * 0.5;
+      double cy = (lims.Y.Min + lims.Y.Max) * 0.5;
+      double hx = (lims.X.Max - lims.X.Min) * 0.5 / pendingZoomFactorX_;
+      double hy = (lims.Y.Max - lims.Y.Min) * 0.5 / pendingZoomFactorY_;
+      ImPlot::SetupAxesLimits(cx - hx, cx + hx, cy - hy, cy + hy, ImPlotCond_Always);
+      hasPendingZoom_ = false;
+      pendingZoomFactorX_ = 1.0;
+      pendingZoomFactorY_ = 1.0;
+    }
+
+    if (ImPlot::IsPlotHovered()) {
+      if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) zoomBy(1.25);
+      if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) zoomBy(0.80);
+    }
+
+    if (recorder_.mode() == MediaRecorderState::Mode::SweepRecording) {
+      ImPlotRect lims = ImPlot::GetPlotLimits();
+      double shiftX = (lims.X.Max - lims.X.Min) * 0.005;
+      ImPlot::SetupAxesLimits(lims.X.Min + shiftX, lims.X.Max + shiftX, lims.Y.Min, lims.Y.Max, ImPlotCond_Always);
+    }
 
     if (needResetView_ && !seriesList_.empty()) {
       double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
@@ -310,6 +464,34 @@ void Plot2D::render(const char* title, bool* p_open) {
   }
   if (!showMinorGrid) {
     ImPlot::PopStyleVar();
+  }
+
+  // Frame capture for Video Recording
+  if (recorder_.isRecording()) {
+    ImGuiIO& io = ImGui::GetIO();
+    recorder_.captureFrame(canvasScreenX_, canvasScreenY_, canvasWidth_, canvasHeight_,
+                           static_cast<int>(io.DisplaySize.y), io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
+    if (!recorder_.isRecording()) {
+      showNotification(recorder_.statusMessage());
+    }
+  }
+
+  // Floating Status Notification Toast
+  if (!statusToast_.empty()) {
+    auto now = std::chrono::steady_clock::now();
+    auto elapsedSec = std::chrono::duration_cast<std::chrono::seconds>(now - toastTime_).count();
+    if (elapsedSec < 5) {
+      ImDrawList* drawList = ImGui::GetWindowDrawList();
+      ImVec2 tSize = ImGui::CalcTextSize(statusToast_.c_str());
+      ImVec2 tPos(canvasScreenX_ + canvasWidth_ - tSize.x - 24.0f, canvasScreenY_ + 14.0f);
+      drawList->AddRectFilled(ImVec2(tPos.x - 8.0f, tPos.y - 5.0f), ImVec2(tPos.x + tSize.x + 8.0f, tPos.y + tSize.y + 5.0f),
+                              IM_COL32(18, 24, 34, 235), 4.0f);
+      drawList->AddRect(ImVec2(tPos.x - 8.0f, tPos.y - 5.0f), ImVec2(tPos.x + tSize.x + 8.0f, tPos.y + tSize.y + 5.0f),
+                        IM_COL32(60, 210, 120, 240), 4.0f, 0, 1.2f);
+      drawList->AddText(tPos, IM_COL32(80, 245, 145, 255), statusToast_.c_str());
+    } else {
+      statusToast_.clear();
+    }
   }
 
   ImGui::End();

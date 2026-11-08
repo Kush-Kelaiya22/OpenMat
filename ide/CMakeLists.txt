@@ -6,6 +6,7 @@ add_executable(openmat_ide WIN32
   cmd_terminal.cpp
   plot2d.cpp
   plot3d.cpp
+  media_export.cpp
   settings_panel.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/ImGuiColorTextEdit/TextEditor.cpp
 )
@@ -13,6 +14,7 @@ add_executable(openmat_ide WIN32
 target_include_directories(openmat_ide PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/ImGuiColorTextEdit
+  ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb
 )
 
 target_link_libraries(openmat_ide PRIVATE

@@ -521,6 +521,23 @@ void App::drawToolstrip() {
         figure3dOpen_ = true;
       }
       ImGui::Separator();
+      if (ImGui::MenuItem("Save 2D Graph as Image (PNG)")) {
+        plot2d_.saveImage("plot2d.png");
+        figure2dOpen_ = true;
+      }
+      if (ImGui::MenuItem("Save 2D Sweep Video (AVI)")) {
+        plot2d_.startSweepAnimation("plot2d_sweep.avi", 120, 30);
+        figure2dOpen_ = true;
+      }
+      if (ImGui::MenuItem("Save 3D View as Image (PNG)")) {
+        plot3d_.saveImage("plot3d.png");
+        figure3dOpen_ = true;
+      }
+      if (ImGui::MenuItem("Save 3D 360 Turntable Video (AVI)")) {
+        plot3d_.startTurntableRecording("plot3d_turntable.avi", 120, 30);
+        figure3dOpen_ = true;
+      }
+      ImGui::Separator();
       if (ImGui::MenuItem("Clear All Plots (clf)")) {
         plot2d_.clear();
         plot3d_.clearCurves();
@@ -543,6 +560,15 @@ void App::drawToolstrip() {
       }
       if (ImGui::MenuItem("Toggle 3D Box", nullptr, plot3d_.showBox)) {
         plot3d_.showBox = !plot3d_.showBox;
+      }
+      ImGui::Separator();
+      if (ImGui::MenuItem("Zoom In Active Graph", "+")) {
+        if (figure3dOpen_) plot3d_.zoomIn(1.25f);
+        else plot2d_.zoomBy(1.25);
+      }
+      if (ImGui::MenuItem("Zoom Out Active Graph", "-")) {
+        if (figure3dOpen_) plot3d_.zoomOut(1.25f);
+        else plot2d_.zoomBy(0.80);
       }
       ImGui::Separator();
       if (ImGui::MenuItem("Reset Desktop Layout", "Ctrl+Shift+L")) {
@@ -1292,6 +1318,39 @@ void App::drawHistory() {
 
 void App::executeCommandLine(const std::string& line) {
   if (line.empty()) return;
+
+  // Check for saveas(...) or exportgraphics(...)
+  std::string trimmed = line;
+  trimmed.erase(0, trimmed.find_first_not_of(" \t\r\n"));
+  if (trimmed.starts_with("saveas(") || trimmed.starts_with("exportgraphics(")) {
+    size_t q1 = trimmed.find_first_of("'\"");
+    size_t q2 = (q1 != std::string::npos) ? trimmed.find_first_of("'\"", q1 + 1) : std::string::npos;
+    if (q1 != std::string::npos && q2 != std::string::npos) {
+      std::string fname = trimmed.substr(q1 + 1, q2 - q1 - 1);
+      std::string lower = fname;
+      std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+      if (lower.ends_with(".avi")) {
+        if (figure3dOpen_) {
+          plot3d_.startTurntableRecording(fname, 120, 30);
+          terminal_.printOutput("Generating 3D turntable video to '" + fname + "' (120 frames)...\n");
+        } else {
+          plot2d_.startSweepAnimation(fname, 120, 30);
+          figure2dOpen_ = true;
+          terminal_.printOutput("Generating 2D sweep video to '" + fname + "' (120 frames)...\n");
+        }
+      } else {
+        if (figure3dOpen_) {
+          plot3d_.saveImage(fname);
+          terminal_.printOutput("Saved 3D graph image to '" + fname + "'\n");
+        } else {
+          plot2d_.saveImage(fname);
+          figure2dOpen_ = true;
+          terminal_.printOutput("Saved 2D graph image to '" + fname + "'\n");
+        }
+      }
+      return;
+    }
+  }
 
   auto res = session_.eval(line);
   if (!res.output.empty() && !res.suppressed) {
