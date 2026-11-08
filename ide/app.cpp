@@ -488,6 +488,17 @@ void App::drawToolstrip() {
         figure3dOpen_ = !figure3dOpen_;
       }
       ImGui::Separator();
+      if (ImGui::MenuItem("Separate Figure 1 to Window", nullptr, false, figure2dOpen_)) {
+        plot2d_.separateToWindow();
+      }
+      if (ImGui::MenuItem("Separate Figure 2 to Window", nullptr, false, figure3dOpen_)) {
+        plot3d_.separateToWindow();
+      }
+      if (ImGui::MenuItem("Dock All Figures into Main")) {
+        plot2d_.dockToMain();
+        plot3d_.dockToMain();
+      }
+      ImGui::Separator();
       if (ImGui::MenuItem("Clear All Plots (clf)")) {
         plot2d_.clear();
         plot3d_.clearCurves();

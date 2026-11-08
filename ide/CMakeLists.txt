@@ -23,6 +23,10 @@ target_link_libraries(openmat_ide PRIVATE
   implot
 )
 
+if(WIN32)
+  target_link_libraries(openmat_ide PRIVATE mfplat mfreadwrite mfuuid ole32)
+endif()
+
 if(MSVC)
   set_target_properties(openmat_ide PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
 endif()

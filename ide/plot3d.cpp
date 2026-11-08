@@ -1038,6 +1038,17 @@ void Plot3D::inspectNearestVertex(ImVec2 mousePos, ImVec2 center, float scale) {
 }
 
 void Plot3D::render(const char* title, bool* p_open) {
+  if (needUndock_) {
+    ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(800, 600), ImGuiCond_Appearing);
+    needUndock_ = false;
+  } else if (needRedock_) {
+    if (targetDockId_ != 0) {
+      ImGui::SetNextWindowDockID(targetDockId_, ImGuiCond_Always);
+    }
+    needRedock_ = false;
+  }
+
   ImGui::Begin(title, p_open);
 
   if (!hasData()) {
@@ -1133,17 +1144,17 @@ void Plot3D::render(const char* title, bool* p_open) {
   responsiveSameLine(115.0f);
   if (!recorder_.isRecording()) {
     if (ImGui::Button("360 Turntable Video")) {
-      startTurntableRecording("plot3d_turntable.avi", 120, 30);
+      startTurntableRecording("plot3d_turntable.mp4", 120, 30);
     }
     if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Automatically render 360-degree orbit rotation video (plot3d_turntable.avi)");
+      ImGui::SetTooltip("Automatically render 360-degree orbit rotation video (plot3d_turntable.mp4)");
     }
     responsiveSameLine(95.0f);
     if (ImGui::Button("Record Video")) {
-      startLiveRecording("plot3d_live.avi", 30);
+      startLiveRecording("plot3d_live.mp4", 30);
     }
     if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Record interactive 3D camera pan/orbit/zoom to AVI video (plot3d_live.avi)");
+      ImGui::SetTooltip("Record interactive 3D camera pan/orbit/zoom to MP4 video (plot3d_live.mp4)");
     }
   } else {
     ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 60, 60, 255));
@@ -1161,6 +1172,17 @@ void Plot3D::render(const char* title, bool* p_open) {
   responsiveSameLine(120.0f);
   if (ImGui::Button(showTransformPanel_ ? "Hide Controls" : "Controls & Light")) {
     showTransformPanel_ = !showTransformPanel_;
+  }
+  responsiveSameLine(120.0f);
+  if (ImGui::Button(isUndocked_ ? "Dock in Main" : "Separate Window")) {
+    if (isUndocked_) {
+      dockToMain();
+    } else {
+      separateToWindow();
+    }
+  }
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Pop this 3D plot out into an independent desktop window (or drag tab)");
   }
   if (showDataTip_) {
     responsiveSameLine(90.0f);

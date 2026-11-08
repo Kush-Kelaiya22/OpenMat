@@ -61,11 +61,16 @@ public:
 
   // Media Save and Recording
   bool saveImage(const std::string& path = "plot2d.png");
-  bool startVideoRecording(const std::string& path = "plot2d_live.avi", int fps = 30);
-  bool startSweepAnimation(const std::string& path = "plot2d_sweep.avi", int totalFrames = 120, int fps = 30);
+  bool startVideoRecording(const std::string& path = "plot2d_live.mp4", int fps = 30);
+  bool startSweepAnimation(const std::string& path = "plot2d_sweep.mp4", int totalFrames = 120, int fps = 30);
   void stopVideoRecording();
   bool isRecordingVideo() const { return recorder_.isRecording(); }
   void showNotification(const std::string& msg);
+
+  // Window Detachment / Multi-Viewport controls
+  void separateToWindow() { needUndock_ = true; isUndocked_ = true; }
+  void dockToMain(unsigned int mainDockId = 0) { needRedock_ = true; isUndocked_ = false; targetDockId_ = mainDockId; }
+  bool isSeparatedWindow() const { return isUndocked_; }
 
 private:
   void findIntersections(const Series2D& s1, const Series2D& s2);
@@ -94,7 +99,13 @@ private:
   std::chrono::steady_clock::time_point toastTime_;
   bool showSaveModal_ = false;
   char saveFilenameBuf_[256] = "plot2d.png";
-  char saveVideoFilenameBuf_[256] = "plot2d_video.avi";
+  char saveVideoFilenameBuf_[256] = "plot2d_video.mp4";
+
+  // Window separation state
+  bool needUndock_ = false;
+  bool needRedock_ = false;
+  bool isUndocked_ = false;
+  unsigned int targetDockId_ = 0;
 };
 
 } // namespace openmat::ide

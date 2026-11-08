@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <fstream>
 #include <chrono>
+#include <memory>
 
 namespace openmat::ide {
 
@@ -69,7 +70,32 @@ private:
   std::vector<uint8_t> compressedBuffer_; // MJPEG compressed frame buffer
 };
 
-// 4. Video Recording State Manager for interactive recording & programmed sequences
+// 4. Universal Video Writer (Native H.264 MP4 on Windows via Media Foundation, or AVI MJPEG)
+class VideoWriter {
+public:
+  VideoWriter();
+  ~VideoWriter();
+
+  bool open(const std::string& filepath, int width, int height, int fps = 30);
+  bool addFrame(const uint8_t* rgbaData); // Expects width * height * 4 RGBA bytes
+  bool addFrameFromFramebuffer(float screenX, float screenY, float width, float height,
+                               int windowHeight, float scaleX = 1.0f, float scaleY = 1.0f);
+  bool close();
+
+  bool isOpen() const;
+  int frameCount() const;
+  int width() const;
+  int height() const;
+  int fps() const;
+  float durationSeconds() const;
+  const std::string& filepath() const;
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+// 5. Video Recording State Manager for interactive recording & programmed sequences
 class MediaRecorderState {
 public:
   enum class Mode {
@@ -101,7 +127,7 @@ public:
   void updateStatusFade();
 
 private:
-  AviVideoWriter writer_;
+  VideoWriter writer_;
   Mode mode_ = Mode::Idle;
   int targetFrames_ = 0;
   int fps_ = 30;

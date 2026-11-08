@@ -9,54 +9,54 @@ namespace {
 TextEditor::Palette createMatlabDarkPalette() {
   TextEditor::Palette p;
   // Authentic MATLAB Desktop Dark Theme Colors
-  p[(size_t)TextEditor::PaletteIndex::Default]                 = IM_COL32(220, 220, 220, 255); // Clean off-white
-  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = IM_COL32(74, 164, 255, 255);  // MATLAB Dark Blue (#4AA4FF)
-  p[(size_t)TextEditor::PaletteIndex::Number]                  = IM_COL32(181, 206, 168, 255); // Sage Green (#B5CEA8)
-  p[(size_t)TextEditor::PaletteIndex::String]                  = IM_COL32(206, 145, 120, 255); // Warm Rose-Brown (#CE9178)
-  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = IM_COL32(206, 145, 120, 255);
-  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = IM_COL32(212, 212, 212, 255); // Crisp slate-gray
-  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = IM_COL32(197, 134, 192, 255); // Soft Violet (#C586C0)
-  p[(size_t)TextEditor::PaletteIndex::Identifier]              = IM_COL32(220, 220, 220, 255); // Standard text
-  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = IM_COL32(156, 220, 254, 255); // Light Cyan (#9CDCFE)
-  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = IM_COL32(197, 134, 192, 255);
-  p[(size_t)TextEditor::PaletteIndex::Comment]                 = IM_COL32(106, 153, 85, 255);  // Muted Olive Green (#6A9955)
-  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = IM_COL32(106, 153, 85, 255);
-  p[(size_t)TextEditor::PaletteIndex::Background]              = IM_COL32(30, 32, 36, 255);    // MATLAB Slate Dark (#1E2024)
-  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = IM_COL32(255, 255, 255, 255); // White
-  p[(size_t)TextEditor::PaletteIndex::Selection]               = IM_COL32(38, 79, 120, 160);   // Deep Blue (#264F78)
-  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = IM_COL32(244, 71, 71, 200);   // Red
-  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = IM_COL32(230, 60, 60, 240);   // Breakpoint
-  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = IM_COL32(133, 133, 133, 255); // Muted gray line numbers
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = IM_COL32(255, 255, 255, 12);  // Subtle row highlight
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(255, 255, 255, 6);
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = IM_COL32(255, 255, 255, 24);
+  p[(size_t)TextEditor::PaletteIndex::Default]                 = IM_COL32(230, 237, 243, 255); // Crisp off-white (#E6EDF3)
+  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = IM_COL32(88, 166, 255, 255);  // Electric Sky-Cobalt (#58A6FF)
+  p[(size_t)TextEditor::PaletteIndex::Number]                  = IM_COL32(255, 171, 112, 255); // Radiant Warm Amber (#FFAB70)
+  p[(size_t)TextEditor::PaletteIndex::String]                  = IM_COL32(255, 123, 114, 255); // Radiant Coral Rose (#FF7B72)
+  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = IM_COL32(255, 123, 114, 255);
+  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = IM_COL32(201, 209, 217, 255); // Bright slate (#C9D1D9)
+  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = IM_COL32(210, 168, 255, 255); // Light Orchid (#D2A8FF)
+  p[(size_t)TextEditor::PaletteIndex::Identifier]              = IM_COL32(230, 237, 243, 255); // Clean text
+  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = IM_COL32(86, 212, 221, 255);  // Crystal Teal Built-ins (#56D4DD)
+  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = IM_COL32(210, 168, 255, 255);
+  p[(size_t)TextEditor::PaletteIndex::Comment]                 = IM_COL32(126, 231, 135, 255); // Vibrant Mint Green (#7EE787)
+  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = IM_COL32(126, 231, 135, 255);
+  p[(size_t)TextEditor::PaletteIndex::Background]              = IM_COL32(24, 28, 36, 255);    // Deep modern MATLAB dark (#181C24)
+  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = IM_COL32(255, 255, 255, 255); // Pure white
+  p[(size_t)TextEditor::PaletteIndex::Selection]               = IM_COL32(41, 98, 178, 160);   // Sapphire selection
+  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = IM_COL32(248, 81, 73, 200);   // Coral red
+  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = IM_COL32(248, 81, 73, 240);   // Breakpoint
+  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = IM_COL32(139, 148, 158, 255); // Muted slate line numbers
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = IM_COL32(255, 255, 255, 14);  // Subtle row highlight
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(255, 255, 255, 8);
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = IM_COL32(255, 255, 255, 30);
   return p;
 }
 
 TextEditor::Palette createMatlabLightPalette() {
   TextEditor::Palette p;
-  // Authentic MATLAB Classic / Modern Light Theme Colors
-  p[(size_t)TextEditor::PaletteIndex::Default]                 = IM_COL32(17, 17, 17, 255);     // Near-black charcoal
-  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = IM_COL32(0, 0, 255, 255);      // Pure MATLAB Blue (#0000FF)
-  p[(size_t)TextEditor::PaletteIndex::Number]                  = IM_COL32(17, 17, 17, 255);     // Charcoal
-  p[(size_t)TextEditor::PaletteIndex::String]                  = IM_COL32(160, 32, 240, 255);   // Pure MATLAB Purple (#A020F0)
-  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = IM_COL32(160, 32, 240, 255);   // Purple
-  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = IM_COL32(30, 30, 30, 255);     // Deep charcoal
-  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = IM_COL32(160, 32, 240, 255);   // Purple
-  p[(size_t)TextEditor::PaletteIndex::Identifier]              = IM_COL32(17, 17, 17, 255);     // Charcoal
-  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = IM_COL32(0, 80, 128, 255);     // Subtle deep cyan-blue built-ins
-  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = IM_COL32(160, 32, 240, 255);
-  p[(size_t)TextEditor::PaletteIndex::Comment]                 = IM_COL32(34, 139, 34, 255);    // Classic Forest Green (#228B22)
-  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = IM_COL32(34, 139, 34, 255);    // Forest Green
-  p[(size_t)TextEditor::PaletteIndex::Background]              = IM_COL32(255, 255, 255, 255); // Pure white canvas
-  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = IM_COL32(0, 0, 0, 255);       // Pure black
-  p[(size_t)TextEditor::PaletteIndex::Selection]               = IM_COL32(180, 213, 254, 150); // Soft sky blue selection
-  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = IM_COL32(220, 20, 20, 200);
-  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = IM_COL32(220, 40, 40, 240);
-  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = IM_COL32(128, 128, 128, 255); // Standard grey line numbers
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = IM_COL32(235, 242, 252, 120); // Soft light blue highlight
+  // Authentic MATLAB Classic & Modern Light Theme Colors
+  p[(size_t)TextEditor::PaletteIndex::Default]                 = IM_COL32(36, 41, 47, 255);     // Dark charcoal text (#24292F)
+  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = IM_COL32(0, 80, 179, 255);     // Official MATLAB Royal Blue (#0050B3)
+  p[(size_t)TextEditor::PaletteIndex::Number]                  = IM_COL32(149, 56, 0, 255);     // Warm Terracotta / Amber (#953800)
+  p[(size_t)TextEditor::PaletteIndex::String]                  = IM_COL32(126, 47, 142, 255);   // Official MATLAB Purple (#7E2F8E)
+  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = IM_COL32(126, 47, 142, 255);   // Purple
+  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = IM_COL32(40, 40, 40, 255);     // Neutral punctuation
+  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = IM_COL32(126, 47, 142, 255);   // Purple
+  p[(size_t)TextEditor::PaletteIndex::Identifier]              = IM_COL32(36, 41, 47, 255);     // Charcoal
+  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = IM_COL32(0, 111, 138, 255);    // Deep Cyan/Teal built-ins (#006F8A)
+  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = IM_COL32(126, 47, 142, 255);
+  p[(size_t)TextEditor::PaletteIndex::Comment]                 = IM_COL32(26, 127, 55, 255);    // Emerald Forest Green (#1A7F37)
+  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = IM_COL32(26, 127, 55, 255);    // Forest Green
+  p[(size_t)TextEditor::PaletteIndex::Background]              = IM_COL32(255, 255, 255, 255);  // Pure white canvas
+  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = IM_COL32(0, 0, 0, 255);        // Black
+  p[(size_t)TextEditor::PaletteIndex::Selection]               = IM_COL32(182, 218, 254, 160);  // Soft sky blue selection
+  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = IM_COL32(207, 34, 46, 200);
+  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = IM_COL32(207, 34, 46, 240);
+  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = IM_COL32(110, 119, 129, 255);  // Slate line numbers
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = IM_COL32(235, 242, 252, 130);  // Soft light blue highlight
   p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(245, 245, 245, 80);
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = IM_COL32(200, 220, 245, 255);
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = IM_COL32(195, 215, 240, 255);
   return p;
 }
 

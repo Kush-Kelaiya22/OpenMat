@@ -227,6 +227,17 @@ void Plot2D::showNotification(const std::string& msg) {
 }
 
 void Plot2D::render(const char* title, bool* p_open) {
+  if (needUndock_) {
+    ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(800, 600), ImGuiCond_Appearing);
+    needUndock_ = false;
+  } else if (needRedock_) {
+    if (targetDockId_ != 0) {
+      ImGui::SetNextWindowDockID(targetDockId_, ImGuiCond_Always);
+    }
+    needRedock_ = false;
+  }
+
   ImGui::Begin(title, p_open);
 
   if (!hasData()) {
@@ -287,17 +298,17 @@ void Plot2D::render(const char* title, bool* p_open) {
   responsiveSameLine(100.0f);
   if (!recorder_.isRecording()) {
     if (ImGui::Button("Record Video")) {
-      startVideoRecording("plot2d_live.avi", 30);
+      startVideoRecording("plot2d_live.mp4", 30);
     }
     if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Record interactive 2D pan/zoom to AVI video (plot2d_live.avi)");
+      ImGui::SetTooltip("Record interactive 2D pan/zoom to MP4 video (plot2d_live.mp4)");
     }
     responsiveSameLine(95.0f);
     if (ImGui::Button("Sweep Video")) {
-      startSweepAnimation("plot2d_sweep.avi", 120, 30);
+      startSweepAnimation("plot2d_sweep.mp4", 120, 30);
     }
     if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Automatically generate 120-frame animation sweep video (plot2d_sweep.avi)");
+      ImGui::SetTooltip("Automatically generate 120-frame animation sweep video (plot2d_sweep.mp4)");
     }
   } else {
     ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 60, 60, 255));
@@ -311,6 +322,17 @@ void Plot2D::render(const char* title, bool* p_open) {
   responsiveSameLine(100.0f);
   if (ImGui::Button(showFormatPanel ? "Hide Format" : "Format Lines")) {
     showFormatPanel = !showFormatPanel;
+  }
+  responsiveSameLine(120.0f);
+  if (ImGui::Button(isUndocked_ ? "Dock in Main" : "Separate Window")) {
+    if (isUndocked_) {
+      dockToMain();
+    } else {
+      separateToWindow();
+    }
+  }
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Pop this 2D plot out into an independent desktop window (or drag tab)");
   }
   if (ImGui::GetContentRegionAvail().x > 220.0f) {
     ImGui::SameLine();
@@ -382,6 +404,9 @@ void Plot2D::render(const char* title, bool* p_open) {
       ImPlot::SetupAxesLimits(minX - padX, maxX + padX, minY - padY, maxY + padY, ImPlotCond_Always);
       needResetView_ = false;
     }
+
+    // Explicitly finish ImPlot Setup before invoking any query or drawing operations
+    ImPlot::SetupFinish();
 
     // -------------------------------------------------------------------------
     // 2. QUERY / INTERACTION / DRAW PHASE: Setup is finalized; queries allowed

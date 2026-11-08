@@ -117,11 +117,16 @@ public:
 
   // Media save & recording
   bool saveImage(const std::string& path = "plot3d.png");
-  bool startTurntableRecording(const std::string& path = "plot3d_turntable.avi", int totalFrames = 120, int fps = 30);
-  bool startLiveRecording(const std::string& path = "plot3d_live.avi", int fps = 30);
+  bool startTurntableRecording(const std::string& path = "plot3d_turntable.mp4", int totalFrames = 120, int fps = 30);
+  bool startLiveRecording(const std::string& path = "plot3d_live.mp4", int fps = 30);
   void stopRecording();
   bool isRecording() const { return recorder_.isRecording(); }
   void showNotification(const std::string& msg);
+
+  // Window Detachment / Multi-Viewport controls
+  void separateToWindow() { needUndock_ = true; isUndocked_ = true; }
+  void dockToMain(unsigned int mainDockId = 0) { needRedock_ = true; isUndocked_ = false; targetDockId_ = mainDockId; }
+  bool isSeparatedWindow() const { return isUndocked_; }
 
 private:
   ImU32 getColorForHeight(double normalized, float lightingFactor = 1.0f, bool isBackface = false, float spec = 0.0f) const;
@@ -173,6 +178,12 @@ private:
   std::string statusToast_;
   std::chrono::steady_clock::time_point toastTime_;
   float turntableStartAzimuth_ = 0.0f;
+
+  // Window separation state
+  bool needUndock_ = false;
+  bool needRedock_ = false;
+  bool isUndocked_ = false;
+  unsigned int targetDockId_ = 0;
 };
 
 } // namespace openmat::ide

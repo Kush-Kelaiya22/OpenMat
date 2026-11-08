@@ -4,6 +4,20 @@
 #include <iostream>
 #include <GLFW/glfw3.h>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#include <mferror.h>
+#endif
+
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
@@ -339,6 +353,254 @@ bool AviVideoWriter::close() {
   isOpen_ = false;
   return true;
 }
+
+// =============================================================================
+// VideoWriter Implementation (H.264 MP4 via Media Foundation & AVI Fallback)
+// =============================================================================
+
+struct VideoWriter::Impl {
+  std::string filepath;
+  int width = 0;
+  int height = 0;
+  int fps = 30;
+  int frameCount = 0;
+  bool isOpen = false;
+  bool isMp4 = false;
+
+  AviVideoWriter aviWriter;
+
+#ifdef _WIN32
+  IMFSinkWriter* sinkWriter = nullptr;
+  DWORD streamIndex = 0;
+  int encWidth = 0;
+  int encHeight = 0;
+  std::vector<uint8_t> nv12Buffer;
+#endif
+
+  bool open(const std::string& path, int w, int h, int f) {
+    close();
+    filepath = path;
+    width = w;
+    height = h;
+    fps = f > 0 ? f : 30;
+    frameCount = 0;
+
+    std::string lower = path;
+    std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+
+#ifdef _WIN32
+    if (lower.ends_with(".mp4") || !lower.ends_with(".avi")) {
+      CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+      HRESULT hrMf = MFStartup(MF_VERSION);
+      if (SUCCEEDED(hrMf)) {
+        encWidth = (w / 2) * 2;
+        encHeight = (h / 2) * 2;
+        if (encWidth < 16) encWidth = 16;
+        if (encHeight < 16) encHeight = 16;
+
+        std::wstring wpath(path.begin(), path.end());
+        IMFAttributes* pAttr = nullptr;
+        MFCreateAttributes(&pAttr, 2);
+        if (pAttr) {
+          pAttr->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE);
+          pAttr->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, TRUE);
+        }
+        HRESULT hr = MFCreateSinkWriterFromURL(wpath.c_str(), NULL, pAttr, &sinkWriter);
+        if (pAttr) pAttr->Release();
+
+        if (SUCCEEDED(hr) && sinkWriter) {
+          IMFMediaType* pMediaTypeOut = nullptr;
+          MFCreateMediaType(&pMediaTypeOut);
+          pMediaTypeOut->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+          pMediaTypeOut->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
+          pMediaTypeOut->SetUINT32(MF_MT_AVG_BITRATE, 4000000);
+          pMediaTypeOut->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+          MFSetAttributeSize(pMediaTypeOut, MF_MT_FRAME_SIZE, encWidth, encHeight);
+          MFSetAttributeRatio(pMediaTypeOut, MF_MT_FRAME_RATE, fps, 1);
+          MFSetAttributeRatio(pMediaTypeOut, MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+          hr = sinkWriter->AddStream(pMediaTypeOut, &streamIndex);
+          pMediaTypeOut->Release();
+
+          if (SUCCEEDED(hr)) {
+            IMFMediaType* pMediaTypeIn = nullptr;
+            MFCreateMediaType(&pMediaTypeIn);
+            pMediaTypeIn->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+            pMediaTypeIn->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
+            pMediaTypeIn->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+            MFSetAttributeSize(pMediaTypeIn, MF_MT_FRAME_SIZE, encWidth, encHeight);
+            MFSetAttributeRatio(pMediaTypeIn, MF_MT_FRAME_RATE, fps, 1);
+            MFSetAttributeRatio(pMediaTypeIn, MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+            hr = sinkWriter->SetInputMediaType(streamIndex, pMediaTypeIn, NULL);
+            pMediaTypeIn->Release();
+
+            if (SUCCEEDED(hr)) {
+              hr = sinkWriter->BeginWriting();
+              if (SUCCEEDED(hr)) {
+                isMp4 = true;
+                isOpen = true;
+                nv12Buffer.resize(encWidth * encHeight * 3 / 2);
+                return true;
+              }
+            }
+          }
+          if (sinkWriter) {
+            sinkWriter->Release();
+            sinkWriter = nullptr;
+          }
+        }
+        MFShutdown();
+      }
+    }
+#endif
+
+    // Fallback to AVI
+    isMp4 = false;
+    isOpen = aviWriter.open(path, w, h, f);
+    return isOpen;
+  }
+
+  bool addFrame(const uint8_t* rgbaData) {
+    if (!isOpen) return false;
+
+#ifdef _WIN32
+    if (isMp4 && sinkWriter) {
+      // Convert RGBA to NV12
+      size_t yPlaneSize = encWidth * encHeight;
+      uint8_t* yDst = nv12Buffer.data();
+      uint8_t* uvDst = nv12Buffer.data() + yPlaneSize;
+
+      for (int r = 0; r < encHeight; ++r) {
+        int srcY = std::min(r, height - 1);
+        for (int c = 0; c < encWidth; ++c) {
+          int srcX = std::min(c, width - 1);
+          size_t srcIdx = (srcY * width + srcX) * 4;
+          int red   = rgbaData[srcIdx + 0];
+          int green = rgbaData[srcIdx + 1];
+          int blue  = rgbaData[srcIdx + 2];
+
+          int yVal = ((66 * red + 129 * green + 25 * blue + 128) >> 8) + 16;
+          yDst[r * encWidth + c] = static_cast<uint8_t>(std::clamp(yVal, 0, 255));
+
+          if ((r % 2 == 0) && (c % 2 == 0)) {
+            int uVal = ((-38 * red - 74 * green + 112 * blue + 128) >> 8) + 128;
+            int vVal = ((112 * red - 94 * green - 18 * blue + 128) >> 8) + 128;
+            size_t uvIdx = (r / 2) * encWidth + c;
+            uvDst[uvIdx + 0] = static_cast<uint8_t>(std::clamp(uVal, 0, 255));
+            uvDst[uvIdx + 1] = static_cast<uint8_t>(std::clamp(vVal, 0, 255));
+          }
+        }
+      }
+
+      IMFMediaBuffer* pBuffer = nullptr;
+      HRESULT hr = MFCreateMemoryBuffer(static_cast<DWORD>(nv12Buffer.size()), &pBuffer);
+      if (FAILED(hr) || !pBuffer) return false;
+
+      BYTE* pData = nullptr;
+      hr = pBuffer->Lock(&pData, NULL, NULL);
+      if (SUCCEEDED(hr)) {
+        std::memcpy(pData, nv12Buffer.data(), nv12Buffer.size());
+        pBuffer->Unlock();
+        pBuffer->SetCurrentLength(static_cast<DWORD>(nv12Buffer.size()));
+
+        IMFSample* pSample = nullptr;
+        hr = MFCreateSample(&pSample);
+        if (SUCCEEDED(hr) && pSample) {
+          pSample->AddBuffer(pBuffer);
+          LONGLONG duration = 10000000LL / fps;
+          LONGLONG timestamp = static_cast<LONGLONG>(frameCount) * duration;
+          pSample->SetSampleTime(timestamp);
+          pSample->SetSampleDuration(duration);
+
+          hr = sinkWriter->WriteSample(streamIndex, pSample);
+          pSample->Release();
+        }
+      }
+      pBuffer->Release();
+
+      if (SUCCEEDED(hr)) {
+        frameCount++;
+        return true;
+      }
+      return false;
+    }
+#endif
+
+    bool ok = aviWriter.addFrame(rgbaData);
+    if (ok) frameCount = aviWriter.frameCount();
+    return ok;
+  }
+
+  bool addFrameFromFramebuffer(float screenX, float screenY, float w, float h,
+                               int windowHeight, float scaleX, float scaleY) {
+    if (!isOpen) return false;
+
+    int glX = static_cast<int>(std::max(0.0f, screenX * scaleX));
+    int glY = static_cast<int>(std::max(0.0f, (static_cast<float>(windowHeight) - (screenY + h)) * scaleY));
+    int glW = static_cast<int>(w * scaleX);
+    int glH = static_cast<int>(h * scaleY);
+
+    if (glW <= 0 || glH <= 0) return false;
+
+    std::vector<uint8_t> rawPixels(glW * glH * 4);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(glX, glY, glW, glH, GL_RGBA, GL_UNSIGNED_BYTE, rawPixels.data());
+
+    std::vector<uint8_t> flipped(glW * glH * 4);
+    for (int r = 0; r < glH; ++r) {
+      int srcRow = r;
+      int dstRow = glH - 1 - r;
+      std::memcpy(&flipped[dstRow * glW * 4], &rawPixels[srcRow * glW * 4], glW * 4);
+    }
+
+    return addFrame(flipped.data());
+  }
+
+  bool close() {
+    if (!isOpen) return false;
+    isOpen = false;
+
+#ifdef _WIN32
+    if (isMp4 && sinkWriter) {
+      sinkWriter->Finalize();
+      sinkWriter->Release();
+      sinkWriter = nullptr;
+      MFShutdown();
+      isMp4 = false;
+      return true;
+    }
+#endif
+
+    bool ok = aviWriter.close();
+    isMp4 = false;
+    return ok;
+  }
+};
+
+VideoWriter::VideoWriter() : impl_(std::make_unique<Impl>()) {}
+VideoWriter::~VideoWriter() = default;
+
+bool VideoWriter::open(const std::string& filepath, int width, int height, int fps) {
+  return impl_->open(filepath, width, height, fps);
+}
+bool VideoWriter::addFrame(const uint8_t* rgbaData) {
+  return impl_->addFrame(rgbaData);
+}
+bool VideoWriter::addFrameFromFramebuffer(float screenX, float screenY, float width, float height,
+                                         int windowHeight, float scaleX, float scaleY) {
+  return impl_->addFrameFromFramebuffer(screenX, screenY, width, height, windowHeight, scaleX, scaleY);
+}
+bool VideoWriter::close() {
+  return impl_->close();
+}
+bool VideoWriter::isOpen() const { return impl_->isOpen; }
+int VideoWriter::frameCount() const { return impl_->isMp4 ? impl_->frameCount : impl_->aviWriter.frameCount(); }
+int VideoWriter::width() const { return impl_->width; }
+int VideoWriter::height() const { return impl_->height; }
+int VideoWriter::fps() const { return impl_->fps; }
+float VideoWriter::durationSeconds() const {
+  return impl_->fps > 0 ? static_cast<float>(frameCount()) / static_cast<float>(impl_->fps) : 0.0f;
+}
+const std::string& VideoWriter::filepath() const { return impl_->filepath; }
 
 // MediaRecorderState Implementation
 bool MediaRecorderState::startLiveRecording(const std::string& filepath, int width, int height, int fps) {

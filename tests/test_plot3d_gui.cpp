@@ -137,3 +137,48 @@ TEST(OpenMatMediaExport, CompressedVideoSizeAndQuality) {
 
   std::remove(testAvi.c_str());
 }
+
+TEST(OpenMatMediaExport, UniversalVideoWriterMP4) {
+  openmat::ide::VideoWriter writer;
+  const std::string testMp4 = "test_export.mp4";
+  const int W = 640;
+  const int H = 480;
+  const int fps = 30;
+
+  ASSERT_TRUE(writer.open(testMp4, W, H, fps));
+  EXPECT_TRUE(writer.isOpen());
+  EXPECT_EQ(writer.width(), W);
+  EXPECT_EQ(writer.height(), H);
+
+  std::vector<uint8_t> frame(W * H * 4);
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      int idx = (y * W + x) * 4;
+      frame[idx + 0] = static_cast<uint8_t>((x * 255) / W);
+      frame[idx + 1] = static_cast<uint8_t>((y * 255) / H);
+      frame[idx + 2] = 200;
+      frame[idx + 3] = 255;
+    }
+  }
+
+  // Write 30 frames
+  for (int f = 0; f < 30; ++f) {
+    ASSERT_TRUE(writer.addFrame(frame.data()));
+  }
+
+  EXPECT_EQ(writer.frameCount(), 30);
+  EXPECT_NEAR(writer.durationSeconds(), 1.0f, 0.05f);
+  EXPECT_TRUE(writer.close());
+  EXPECT_FALSE(writer.isOpen());
+
+  std::ifstream check(testMp4, std::ios::binary | std::ios::ate);
+  ASSERT_TRUE(check.is_open());
+  std::streamsize fileSize = check.tellg();
+  check.close();
+
+  // High-efficiency H.264 MP4 1-second video is well under 1 MB
+  EXPECT_GT(fileSize, 1000);
+  EXPECT_LT(fileSize, 1000000);
+
+  std::remove(testMp4.c_str());
+}

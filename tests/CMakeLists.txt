@@ -27,6 +27,9 @@ if(OPENMAT_BUILD_IDE)
     implot
     GTest::gtest_main
   )
+  if(WIN32)
+    target_link_libraries(test_plot2d_gui PRIVATE mfplat mfreadwrite mfuuid ole32)
+  endif()
   gtest_discover_tests(test_plot2d_gui)
 
   add_executable(test_plot3d_gui
@@ -44,5 +47,8 @@ if(OPENMAT_BUILD_IDE)
     implot
     GTest::gtest_main
   )
+  if(WIN32)
+    target_link_libraries(test_plot3d_gui PRIVATE mfplat mfreadwrite mfuuid ole32)
+  endif()
   gtest_discover_tests(test_plot3d_gui)
 endif()
