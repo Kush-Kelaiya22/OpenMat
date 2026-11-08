@@ -562,11 +562,31 @@ void App::drawToolstrip() {
     // Right-aligned hardware status (only rendered if horizontal space is available without overlapping)
     float currentX = ImGui::GetCursorPosX();
     float totalWidth = ImGui::GetWindowWidth();
-    float statusWidth = 270.0f;
+    float statusWidth = 320.0f;
     if (totalWidth > currentX + statusWidth + 15.0f) {
       ImGui::SameLine(totalWidth - statusWidth);
       auto dev = backend::getDeviceInfo();
-      ImGui::TextDisabled("GPU: %s", dev.hasCuda ? dev.deviceName.c_str() : "CPU Mode");
+      if (dev.isDiscrete) {
+        ImGui::TextColored(ImVec4(0.2f, 0.85f, 0.3f, 1.0f), "[dGPU] %s", dev.deviceName.c_str());
+        if (ImGui::IsItemHovered()) {
+          ImGui::SetTooltip("%s\nDevice Class: Discrete GPU (dGPU)\nDedicated VRAM: %zu MB\nShared Memory: %zu MB\nOpenGL Renderer: %s\nCompute Backend: %s",
+                            dev.deviceName.c_str(),
+                            dev.totalMemoryBytes / (1024 * 1024),
+                            dev.sharedMemoryBytes / (1024 * 1024),
+                            dev.renderRenderer.c_str(),
+                            dev.driverType.c_str());
+        }
+      } else if (dev.gpuClass == backend::GpuClass::INTEGRATED_GPU) {
+        ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.2f, 1.0f), "[iGPU] %s", dev.deviceName.c_str());
+        if (ImGui::IsItemHovered()) {
+          ImGui::SetTooltip("%s (Integrated GPU)\nComputation: Host CPU Fallback (Eigen SIMD)", dev.deviceName.c_str());
+        }
+      } else {
+        ImGui::TextDisabled("[CPU Mode] Host CPU (SIMD)");
+        if (ImGui::IsItemHovered()) {
+          ImGui::SetTooltip("CPU Fallback Mode: Eigen 3.4 / C++20 SIMD");
+        }
+      }
     }
 
     ImGui::EndMenuBar();
@@ -601,8 +621,8 @@ void App::drawWorkspace() {
       ImGui::TableNextColumn();
       ImGui::TextUnformatted(v.classStr.c_str());
       ImGui::TableNextColumn();
-      if (v.deviceStr == "GPU") {
-        ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "%s", v.deviceStr.c_str());
+      if (v.deviceStr == "GPU" || v.deviceStr == "dGPU") {
+        ImGui::TextColored(ImVec4(0.2f, 0.85f, 0.3f, 1.0f), "%s", v.deviceStr.c_str());
       } else {
         ImGui::TextUnformatted(v.deviceStr.c_str());
       }

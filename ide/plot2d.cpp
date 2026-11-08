@@ -22,12 +22,14 @@ const ImVec4 MATLAB_COLORS[7] = {
 
 Plot2D::Plot2D() {
   // Ensure default ImPlot input map enables LMB click-and-hold drag pan and mouse wheel zoom
-  ImPlotInputMap& map = ImPlot::GetInputMap();
-  map.Pan = ImGuiMouseButton_Left;
-  map.Fit = ImGuiMouseButton_Left;
-  map.Select = ImGuiMouseButton_Right;
-  map.ZoomMod = ImGuiMod_None;
-  map.ZoomRate = 0.15f;
+  if (ImPlot::GetCurrentContext() != nullptr) {
+    ImPlotInputMap& map = ImPlot::GetInputMap();
+    map.Pan = ImGuiMouseButton_Left;
+    map.Fit = ImGuiMouseButton_Left;
+    map.Select = ImGuiMouseButton_Right;
+    map.ZoomMod = ImGuiMod_None;
+    map.ZoomRate = 0.15f;
+  }
 }
 
 void Plot2D::clear() {
@@ -121,6 +123,52 @@ void Plot2D::zoomY(double factor) {
   zoomXY(1.0, factor);
 }
 
+void Plot2D::zoomAt(double mouseX, double mouseY, double factorX, double factorY) {
+  if (factorX <= 0.0 || factorY <= 0.0) return;
+
+  ImPlotRect baseLimits;
+  if (hasTargetLimits_) {
+    baseLimits = targetLimits_;
+  } else if (hasValidLimits_) {
+    baseLimits = currentLimits_;
+  } else if (!seriesList_.empty()) {
+    double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const auto& s : seriesList_) {
+      for (double v : s.x) { minX = std::min(minX, v); maxX = std::max(maxX, v); }
+      for (double v : s.y) { minY = std::min(minY, v); maxY = std::max(maxY, v); }
+    }
+    double padX = (maxX > minX) ? (maxX - minX) * 0.05 : 1.0;
+    double padY = (maxY > minY) ? (maxY - minY) * 0.08 : 1.0;
+    baseLimits.X.Min = minX - padX;
+    baseLimits.X.Max = maxX + padX;
+    baseLimits.Y.Min = minY - padY;
+    baseLimits.Y.Max = maxY + padY;
+  } else {
+    baseLimits.X.Min = -10.0;
+    baseLimits.X.Max = 10.0;
+    baseLimits.Y.Min = -10.0;
+    baseLimits.Y.Max = 10.0;
+  }
+
+  double spanX = baseLimits.X.Max - baseLimits.X.Min;
+  double spanY = baseLimits.Y.Max - baseLimits.Y.Min;
+  if (spanX <= 1e-12 || spanY <= 1e-12) return;
+
+  double tx = (mouseX - baseLimits.X.Min) / spanX;
+  double ty = (mouseY - baseLimits.Y.Min) / spanY;
+
+  double newSpanX = spanX / factorX;
+  double newSpanY = spanY / factorY;
+
+  if (newSpanX > 1e-12 && newSpanY > 1e-12 && newSpanX < 1e12 && newSpanY < 1e12) {
+    targetLimits_.X.Min = mouseX - tx * newSpanX;
+    targetLimits_.X.Max = targetLimits_.X.Min + newSpanX;
+    targetLimits_.Y.Min = mouseY - ty * newSpanY;
+    targetLimits_.Y.Max = targetLimits_.Y.Min + newSpanY;
+    hasTargetLimits_ = true;
+  }
+}
+
 void Plot2D::zoomXY(double factorX, double factorY) {
   if (factorX <= 0.0 || factorY <= 0.0) return;
 
@@ -150,16 +198,7 @@ void Plot2D::zoomXY(double factorX, double factorY) {
 
   double cx = (baseLimits.X.Min + baseLimits.X.Max) * 0.5;
   double cy = (baseLimits.Y.Min + baseLimits.Y.Max) * 0.5;
-  double hx = (baseLimits.X.Max - baseLimits.X.Min) * 0.5 / factorX;
-  double hy = (baseLimits.Y.Max - baseLimits.Y.Min) * 0.5 / factorY;
-
-  if (hx > 1e-12 && hy > 1e-12 && hx < 1e12 && hy < 1e12) {
-    targetLimits_.X.Min = cx - hx;
-    targetLimits_.X.Max = cx + hx;
-    targetLimits_.Y.Min = cy - hy;
-    targetLimits_.Y.Max = cy + hy;
-    hasTargetLimits_ = true;
-  }
+  zoomAt(cx, cy, factorX, factorY);
 }
 
 bool Plot2D::saveImage(const std::string& path) {
@@ -238,7 +277,17 @@ void Plot2D::render(const char* title, bool* p_open) {
     needRedock_ = false;
   }
 
-  ImGui::Begin(title, p_open);
+  // Prevent Dear ImGui parent window from capturing mouse wheel scrolling when hovering the plot canvas
+  ImGuiWindowFlags winFlags = ImGuiWindowFlags_None;
+  if (canvasWidth_ > 0.0f && canvasHeight_ > 0.0f) {
+    ImVec2 mPos = ImGui::GetMousePos();
+    if (mPos.x >= canvasScreenX_ && mPos.x <= canvasScreenX_ + canvasWidth_ &&
+        mPos.y >= canvasScreenY_ && mPos.y <= canvasScreenY_ + canvasHeight_) {
+      winFlags |= ImGuiWindowFlags_NoScrollWithMouse;
+    }
+  }
+
+  ImGui::Begin(title, p_open, winFlags);
 
   if (!hasData()) {
     ImGui::TextDisabled("No 2D plot data. Use 'plot(x, y)' or 'plot(x, y1, y2)' in Command Window.");
@@ -334,9 +383,9 @@ void Plot2D::render(const char* title, bool* p_open) {
   if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("Pop this 2D plot out into an independent desktop window (or drag tab)");
   }
-  if (ImGui::GetContentRegionAvail().x > 220.0f) {
+  if (ImGui::GetContentRegionAvail().x > 260.0f) {
     ImGui::SameLine();
-    ImGui::TextDisabled("| Wheel: Zoom | RMB Drag: Box Zoom");
+    ImGui::TextDisabled("| Wheel: Zoom (Shift: X, Ctrl: Y) | LMB: Pan | RMB: Box Zoom | DblClick: Fit");
   }
 
   // Optional Line Formatting & Customization Panel
@@ -422,6 +471,26 @@ void Plot2D::render(const char* title, bool* p_open) {
     hasValidLimits_ = true;
 
     if (ImPlot::IsPlotHovered()) {
+      ImGuiIO& io = ImGui::GetIO();
+      if (io.MouseWheel != 0.0f) {
+        ImPlotPoint mousePt = ImPlot::GetPlotMousePos();
+        double zoomRate = 1.15;
+        double factor = (io.MouseWheel > 0.0f) ? std::pow(zoomRate, (double)io.MouseWheel)
+                                               : std::pow(1.0 / zoomRate, -(double)io.MouseWheel);
+
+        if (io.KeyShift) {
+          zoomAt(mousePt.x, mousePt.y, factor, 1.0);     // Shift + Wheel: Zoom X only
+        } else if (io.KeyCtrl) {
+          zoomAt(mousePt.x, mousePt.y, 1.0, factor);     // Ctrl + Wheel: Zoom Y only
+        } else {
+          zoomAt(mousePt.x, mousePt.y, factor, factor);  // Mouse Wheel: Cursor-anchored 2D zoom
+        }
+      }
+
+      if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        resetView();
+      }
+
       if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) zoomBy(1.25);
       if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) zoomBy(0.80);
     }

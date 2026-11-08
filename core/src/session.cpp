@@ -239,7 +239,7 @@ std::vector<WorkspaceVar> Session::getWorkspaceVariables() const {
     v.name = name;
     v.sizeStr = val.dims().toString();
     v.classStr = std::string(className(val.classId()));
-    v.deviceStr = (val.device() == backend::DeviceType::CUDA ? "GPU" : "CPU");
+    v.deviceStr = (val.device() == backend::DeviceType::CUDA || (backend::isDgpuAvailable() && backend::isAutoGpuEnabled() && val.numel() >= 65536) ? "dGPU" : "CPU");
 
     if (val.isScalar()) {
       std::ostringstream ss;
@@ -346,7 +346,32 @@ EvalResult Session::evalStatement(std::string stmt) {
     return {true, out, false};
   }
   if (stmt == "gpuDevice") {
-    return {true, backend::getDeviceDescription() + "\n", false};
+    auto dev = backend::getDeviceInfo();
+    std::ostringstream ss;
+    if (dev.isDiscrete) {
+      ss << "  CUDADevice with properties:\n\n"
+         << "                      Name: '" << dev.deviceName << "'\n"
+         << "                     Index: 1\n"
+         << "               ComputeMode: 'Default'\n"
+         << "               DeviceClass: 'Discrete GPU (dGPU)'\n"
+         << "                    Vendor: '" << dev.vendor << "'\n"
+         << "             DriverVersion: '" << dev.driverType << "'\n"
+         << "               TotalMemory: " << (dev.totalMemoryBytes / (1024 * 1024)) << " MB (" << dev.totalMemoryBytes << " bytes)\n"
+         << "              SharedMemory: " << (dev.sharedMemoryBytes / (1024 * 1024)) << " MB\n"
+         << "       ComputeAcceleration: 'Active (" << dev.driverType << ")'\n";
+      if (dev.renderAccelerated && !dev.renderRenderer.empty()) {
+        ss << "        RenderAcceleration: 'Active (" << dev.renderRenderer << ")'\n";
+      }
+    } else {
+      ss << "  No discrete GPU detected. Falling back to Host CPU:\n\n"
+         << "                      Name: '" << dev.deviceName << "'\n"
+         << "               DeviceClass: 'CPU'\n"
+         << "       ComputeAcceleration: 'Active (Eigen 3.4 SIMD AVX2/FMA)'\n";
+      if (dev.renderAccelerated && !dev.renderRenderer.empty()) {
+        ss << "        RenderAcceleration: 'Active (" << dev.renderRenderer << ")'\n";
+      }
+    }
+    return {true, ss.str(), false};
   }
   if (stmt == "format short") {
     formatPrecision_ = FormatPrecision::Short;

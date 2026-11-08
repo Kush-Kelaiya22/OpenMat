@@ -6,6 +6,17 @@
 #include "imgui_impl_opengl3.h"
 #include "implot.h"
 #include "app.hpp"
+#include "openmat/backend.hpp"
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+extern "C" {
+  // Request discrete high-performance GPU for rendering across all GPU vendors
+  __declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
+  __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
 
 static void glfw_error_callback(int error, const char* description) {
   std::fprintf(stderr, "GLFW Error %d: %s\n", error, description);
@@ -30,6 +41,14 @@ int main(int, char**) {
   glfwMakeContextCurrent(window);
   glfwSwapInterval(1); // Enable VSync
 
+  // Register active OpenGL rendering GPU hardware
+  const char* glVendor = reinterpret_cast<const char*>(glGetString(GL_VENDOR));
+  const char* glRenderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+  const char* glVersion = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+  openmat::backend::setRenderGpuInfo(glRenderer ? glRenderer : "",
+                                      glVendor ? glVendor : "",
+                                      glVersion ? glVersion : "");
+
   // Setup Dear ImGui context
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
@@ -39,6 +58,7 @@ int main(int, char**) {
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
   io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+  io.ConfigErrorRecoveryEnableTooltip = false;
   io.IniFilename = "openmat_layout.ini";
 
   // Setup MATLAB-like clean light theme

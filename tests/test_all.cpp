@@ -334,11 +334,41 @@ TEST(OpenMatBackend, DynamicGpuAndOffload) {
   // Below threshold
   EXPECT_FALSE(backend::shouldOffloadToGpu(100));
 
-  // If CUDA is available, threshold triggers offload
-  if (backend::isCudaAvailable()) {
+  // If dGPU or CUDA is available, threshold triggers offload
+  if (backend::isDgpuAvailable() || backend::isCudaAvailable()) {
     EXPECT_TRUE(backend::shouldOffloadToGpu(100000));
   } else {
     EXPECT_FALSE(backend::shouldOffloadToGpu(100000));
+  }
+}
+
+TEST(OpenMatBackend, DgpuDetectionAndCpuFallback) {
+  auto dev = backend::getDeviceInfo();
+  EXPECT_FALSE(dev.deviceName.empty());
+
+  // If dGPU is present (e.g. host RTX 4070 Laptop GPU), verify class and VRAM
+  if (backend::isDgpuAvailable()) {
+    EXPECT_TRUE(dev.isDiscrete);
+    EXPECT_EQ(dev.gpuClassStr, "dGPU");
+    EXPECT_GE(dev.totalMemoryBytes, 512ULL * 1024ULL * 1024ULL);
+  }
+
+  // Verify CPU fallback behavior when auto-GPU is disabled
+  backend::setAutoGpuEnabled(false);
+  EXPECT_FALSE(backend::isAutoGpuEnabled());
+  EXPECT_FALSE(backend::shouldOffloadToGpu(1000000));
+  backend::setAutoGpuEnabled(true);
+  EXPECT_TRUE(backend::isAutoGpuEnabled());
+
+  // Verify gpuDevice command output in session
+  Session s;
+  auto res = s.eval("gpuDevice");
+  EXPECT_TRUE(res.ok);
+  EXPECT_FALSE(res.output.empty());
+  if (dev.isDiscrete) {
+    EXPECT_NE(res.output.find("dGPU"), std::string::npos);
+  } else {
+    EXPECT_NE(res.output.find("CPU"), std::string::npos);
   }
 }
 

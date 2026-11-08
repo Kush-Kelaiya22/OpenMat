@@ -57,6 +57,11 @@ public:
   void zoomX(double factor);
   void zoomY(double factor);
   void zoomXY(double factorX, double factorY);
+  void zoomAt(double mouseX, double mouseY, double factorX, double factorY);
+  const ImPlotRect& currentLimits() const { return currentLimits_; }
+  bool hasValidLimits() const { return hasValidLimits_; }
+  const ImPlotRect& targetLimits() const { return targetLimits_; }
+  bool hasTargetLimits() const { return hasTargetLimits_; }
   void recomputeIntersections();
 
   // Media Save and Recording

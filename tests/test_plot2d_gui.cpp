@@ -47,6 +47,10 @@ TEST(OpenMatPlot2D, RenderLifecycleNoAsserts) {
     } else if (frame == 9) {
       plot.zoomY(1.50);
     } else if (frame == 12) {
+      plot.zoomAt(2.5, 0.0, 1.30, 1.30);
+    } else if (frame == 15) {
+      plot.zoomAt(3.0, 0.5, 1.25, 1.0);
+    } else if (frame == 17) {
       plot.resetView();
     }
 
@@ -65,6 +69,37 @@ TEST(OpenMatPlot2D, RenderLifecycleNoAsserts) {
   ImGui::DestroyContext();
   glfwDestroyWindow(window);
   glfwTerminate();
+}
+
+TEST(OpenMatPlot2D, MouseWheelZoomAtCursorMath) {
+  IMGUI_CHECKVERSION();
+  ImGui::CreateContext();
+  ImPlot::CreateContext();
+
+  openmat::ide::Plot2D plot;
+  std::vector<double> x = {0.0, 10.0};
+  std::vector<double> y = {0.0, 10.0};
+  plot.addSeries("line", x, y);
+
+  // Zoom centered at mouse cursor (3.0, 4.0) with factor 2.0
+  plot.zoomAt(3.0, 4.0, 2.0, 2.0);
+  EXPECT_TRUE(plot.hasTargetLimits());
+
+  auto lim = plot.targetLimits();
+  double originalSpanX = 11.0;
+  double origTx = (3.0 - (-0.5)) / originalSpanX;
+  double newSpanX = lim.X.Max - lim.X.Min;
+  double newTx = (3.0 - lim.X.Min) / newSpanX;
+  EXPECT_NEAR(origTx, newTx, 1e-6);
+
+  double originalSpanY = 11.6;
+  double origTy = (4.0 - (-0.8)) / originalSpanY;
+  double newSpanY = lim.Y.Max - lim.Y.Min;
+  double newTy = (4.0 - lim.Y.Min) / newSpanY;
+  EXPECT_NEAR(origTy, newTy, 1e-6);
+
+  ImPlot::DestroyContext();
+  ImGui::DestroyContext();
 }
 
 TEST(OpenMatEditor, EmptyByDefaultAndLoadLifecycle) {
