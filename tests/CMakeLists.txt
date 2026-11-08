@@ -7,3 +7,22 @@ target_link_libraries(openmat_tests PRIVATE
 
 include(GoogleTest)
 gtest_discover_tests(openmat_tests)
+
+if(OPENMAT_BUILD_IDE)
+  add_executable(test_plot2d_gui
+    test_plot2d_gui.cpp
+    ../ide/plot2d.cpp
+    ../ide/media_export.cpp
+  )
+  target_include_directories(test_plot2d_gui PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../ide
+    ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb
+  )
+  target_link_libraries(test_plot2d_gui PRIVATE
+    openmat_core
+    imgui
+    implot
+    GTest::gtest_main
+  )
+  gtest_discover_tests(test_plot2d_gui)
+endif()

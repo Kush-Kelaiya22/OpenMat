@@ -38,6 +38,9 @@ void Plot2D::clear() {
   activeTips_.clear();
   activeTips_.shrink_to_fit();
   selectedSeriesIdx_ = 0;
+  hasValidLimits_ = false;
+  hasTargetLimits_ = false;
+  needResetView_ = false;
 }
 
 void Plot2D::addSeries(const std::string& name, const std::vector<double>& x, const std::vector<double>& y,
@@ -54,6 +57,7 @@ void Plot2D::addSeries(const std::string& name, const std::vector<double>& x, co
   seriesList_.push_back(s);
   recomputeIntersections();
   needResetView_ = true;
+  hasTargetLimits_ = false;
 }
 
 void Plot2D::recomputeIntersections() {
@@ -106,22 +110,56 @@ void Plot2D::findIntersections(const Series2D& s1, const Series2D& s2) {
 }
 
 void Plot2D::zoomBy(double factor) {
-  if (factor <= 0.0) return;
-  pendingZoomFactorX_ *= factor;
-  pendingZoomFactorY_ *= factor;
-  hasPendingZoom_ = true;
+  zoomXY(factor, factor);
 }
 
 void Plot2D::zoomX(double factor) {
-  if (factor <= 0.0) return;
-  pendingZoomFactorX_ *= factor;
-  hasPendingZoom_ = true;
+  zoomXY(factor, 1.0);
 }
 
 void Plot2D::zoomY(double factor) {
-  if (factor <= 0.0) return;
-  pendingZoomFactorY_ *= factor;
-  hasPendingZoom_ = true;
+  zoomXY(1.0, factor);
+}
+
+void Plot2D::zoomXY(double factorX, double factorY) {
+  if (factorX <= 0.0 || factorY <= 0.0) return;
+
+  ImPlotRect baseLimits;
+  if (hasTargetLimits_) {
+    baseLimits = targetLimits_;
+  } else if (hasValidLimits_) {
+    baseLimits = currentLimits_;
+  } else if (!seriesList_.empty()) {
+    double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const auto& s : seriesList_) {
+      for (double v : s.x) { minX = std::min(minX, v); maxX = std::max(maxX, v); }
+      for (double v : s.y) { minY = std::min(minY, v); maxY = std::max(maxY, v); }
+    }
+    double padX = (maxX > minX) ? (maxX - minX) * 0.05 : 1.0;
+    double padY = (maxY > minY) ? (maxY - minY) * 0.08 : 1.0;
+    baseLimits.X.Min = minX - padX;
+    baseLimits.X.Max = maxX + padX;
+    baseLimits.Y.Min = minY - padY;
+    baseLimits.Y.Max = maxY + padY;
+  } else {
+    baseLimits.X.Min = -10.0;
+    baseLimits.X.Max = 10.0;
+    baseLimits.Y.Min = -10.0;
+    baseLimits.Y.Max = 10.0;
+  }
+
+  double cx = (baseLimits.X.Min + baseLimits.X.Max) * 0.5;
+  double cy = (baseLimits.Y.Min + baseLimits.Y.Max) * 0.5;
+  double hx = (baseLimits.X.Max - baseLimits.X.Min) * 0.5 / factorX;
+  double hy = (baseLimits.Y.Max - baseLimits.Y.Min) * 0.5 / factorY;
+
+  if (hx > 1e-12 && hy > 1e-12 && hx < 1e12 && hy < 1e12) {
+    targetLimits_.X.Min = cx - hx;
+    targetLimits_.X.Max = cx + hx;
+    targetLimits_.Y.Min = cy - hy;
+    targetLimits_.Y.Max = cy + hy;
+    hasTargetLimits_ = true;
+  }
 }
 
 bool Plot2D::saveImage(const std::string& path) {
@@ -318,43 +356,22 @@ void Plot2D::render(const char* title, bool* p_open) {
   if (avail.y < 80.0f) avail.y = 80.0f;
 
   if (ImPlot::BeginPlot("##Plot2DCanvas", avail)) {
-    ImVec2 pPos = ImPlot::GetPlotPos();
-    ImVec2 pSize = ImPlot::GetPlotSize();
-    canvasScreenX_ = pPos.x;
-    canvasScreenY_ = pPos.y;
-    canvasWidth_ = pSize.x;
-    canvasHeight_ = pSize.y;
-
+    // -------------------------------------------------------------------------
+    // 1. SETUP PHASE: Only Setup* functions may be called here!
+    // Never call GetPlotPos, GetPlotLimits, IsPlotHovered, etc. before Setup is done!
+    // -------------------------------------------------------------------------
     ImPlotAxisFlags xFlags = showGrid ? ImPlotAxisFlags_None : ImPlotAxisFlags_NoGridLines;
     ImPlotAxisFlags yFlags = showGrid ? ImPlotAxisFlags_None : ImPlotAxisFlags_NoGridLines;
 
     ImPlot::SetupAxis(ImAxis_X1, "X", xFlags);
     ImPlot::SetupAxis(ImAxis_Y1, "Y", yFlags);
 
-    if (hasPendingZoom_) {
-      ImPlotRect lims = ImPlot::GetPlotLimits();
-      double cx = (lims.X.Min + lims.X.Max) * 0.5;
-      double cy = (lims.Y.Min + lims.Y.Max) * 0.5;
-      double hx = (lims.X.Max - lims.X.Min) * 0.5 / pendingZoomFactorX_;
-      double hy = (lims.Y.Max - lims.Y.Min) * 0.5 / pendingZoomFactorY_;
-      ImPlot::SetupAxesLimits(cx - hx, cx + hx, cy - hy, cy + hy, ImPlotCond_Always);
-      hasPendingZoom_ = false;
-      pendingZoomFactorX_ = 1.0;
-      pendingZoomFactorY_ = 1.0;
-    }
-
-    if (ImPlot::IsPlotHovered()) {
-      if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) zoomBy(1.25);
-      if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) zoomBy(0.80);
-    }
-
-    if (recorder_.mode() == MediaRecorderState::Mode::SweepRecording) {
-      ImPlotRect lims = ImPlot::GetPlotLimits();
-      double shiftX = (lims.X.Max - lims.X.Min) * 0.005;
-      ImPlot::SetupAxesLimits(lims.X.Min + shiftX, lims.X.Max + shiftX, lims.Y.Min, lims.Y.Max, ImPlotCond_Always);
-    }
-
-    if (needResetView_ && !seriesList_.empty()) {
+    if (hasTargetLimits_) {
+      ImPlot::SetupAxesLimits(targetLimits_.X.Min, targetLimits_.X.Max,
+                              targetLimits_.Y.Min, targetLimits_.Y.Max, ImPlotCond_Always);
+      hasTargetLimits_ = false;
+      needResetView_ = false;
+    } else if (needResetView_ && !seriesList_.empty()) {
       double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
       for (const auto& s : seriesList_) {
         for (double v : s.x) { minX = std::min(minX, v); maxX = std::max(maxX, v); }
@@ -364,6 +381,33 @@ void Plot2D::render(const char* title, bool* p_open) {
       double padY = (maxY > minY) ? (maxY - minY) * 0.08 : 1.0;
       ImPlot::SetupAxesLimits(minX - padX, maxX + padX, minY - padY, maxY + padY, ImPlotCond_Always);
       needResetView_ = false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. QUERY / INTERACTION / DRAW PHASE: Setup is finalized; queries allowed
+    // -------------------------------------------------------------------------
+    ImVec2 pPos = ImPlot::GetPlotPos();
+    ImVec2 pSize = ImPlot::GetPlotSize();
+    canvasScreenX_ = pPos.x;
+    canvasScreenY_ = pPos.y;
+    canvasWidth_ = pSize.x;
+    canvasHeight_ = pSize.y;
+
+    currentLimits_ = ImPlot::GetPlotLimits();
+    hasValidLimits_ = true;
+
+    if (ImPlot::IsPlotHovered()) {
+      if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) zoomBy(1.25);
+      if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) zoomBy(0.80);
+    }
+
+    if (recorder_.mode() == MediaRecorderState::Mode::SweepRecording) {
+      double shiftX = (currentLimits_.X.Max - currentLimits_.X.Min) * 0.005;
+      targetLimits_.X.Min = currentLimits_.X.Min + shiftX;
+      targetLimits_.X.Max = currentLimits_.X.Max + shiftX;
+      targetLimits_.Y.Min = currentLimits_.Y.Min;
+      targetLimits_.Y.Max = currentLimits_.Y.Max;
+      hasTargetLimits_ = true;
     }
 
     // Plot each series with its individual color and line thickness

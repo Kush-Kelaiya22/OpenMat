@@ -1,0 +1,63 @@
+#include <gtest/gtest.h>
+#include <GLFW/glfw3.h>
+#include "imgui.h"
+#include "imgui_impl_glfw.h"
+#include "imgui_impl_opengl3.h"
+#include "implot.h"
+#include "plot2d.hpp"
+
+TEST(OpenMatPlot2D, RenderLifecycleNoAsserts) {
+  ASSERT_TRUE(glfwInit());
+  glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+  glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+
+  GLFWwindow* window = glfwCreateWindow(800, 600, "HeadlessPlot2DTest", nullptr, nullptr);
+  ASSERT_NE(window, nullptr);
+  glfwMakeContextCurrent(window);
+
+  IMGUI_CHECKVERSION();
+  ImGui::CreateContext();
+  ImPlot::CreateContext();
+
+  ImGui_ImplGlfw_InitForOpenGL(window, true);
+  ImGui_ImplOpenGL3_Init("#version 330");
+
+  openmat::ide::Plot2D plot;
+  std::vector<double> x = {0.0, 1.0, 2.0, 3.0, 4.0, 5.0};
+  std::vector<double> y1 = {0.0, 0.84, 0.90, 0.14, -0.75, -0.95};
+  std::vector<double> y2 = {1.0, 0.54, -0.41, -0.98, -0.65, 0.28};
+
+  plot.addSeries("sin(x)", x, y1);
+  plot.addSeries("cos(x)", x, y2);
+
+  bool open = true;
+  for (int frame = 0; frame < 20; ++frame) {
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplGlfw_NewFrame();
+    ImGui::NewFrame();
+
+    if (frame == 3) {
+      plot.zoomBy(1.25);
+    } else if (frame == 6) {
+      plot.zoomX(0.80);
+    } else if (frame == 9) {
+      plot.zoomY(1.50);
+    } else if (frame == 12) {
+      plot.resetView();
+    }
+
+    plot.render("Figure 1 (2D Plot)", &open);
+
+    ImGui::Render();
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+  }
+
+  ImGui_ImplOpenGL3_Shutdown();
+  ImGui_ImplGlfw_Shutdown();
+  ImPlot::DestroyContext();
+  ImGui::DestroyContext();
+  glfwDestroyWindow(window);
+  glfwTerminate();
+}

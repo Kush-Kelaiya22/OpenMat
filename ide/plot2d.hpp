@@ -52,10 +52,11 @@ public:
   bool holdState = false;
 
   void setDarkMode(bool dark) { isDark_ = dark; }
-  void resetView() { needResetView_ = true; }
+  void resetView() { needResetView_ = true; hasTargetLimits_ = false; }
   void zoomBy(double factor);
   void zoomX(double factor);
   void zoomY(double factor);
+  void zoomXY(double factorX, double factorY);
   void recomputeIntersections();
 
   // Media Save and Recording
@@ -77,10 +78,11 @@ private:
   bool isDark_ = true;
   bool needResetView_ = false;
 
-  // Zoom control
-  bool hasPendingZoom_ = false;
-  double pendingZoomFactorX_ = 1.0;
-  double pendingZoomFactorY_ = 1.0;
+  // Zoom & view limits control (strictly separating setup phase from query phase)
+  bool hasTargetLimits_ = false;
+  ImPlotRect targetLimits_{};
+  bool hasValidLimits_ = false;
+  ImPlotRect currentLimits_{};
 
   // Media export & recording
   MediaRecorderState recorder_;
