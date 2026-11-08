@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include <filesystem>
 #include "openmat/session.hpp"
 #include "font_manager.hpp"
 #include "editor.hpp"
@@ -29,9 +30,34 @@ private:
   void drawHelpModal();
   void processKeyboardShortcuts();
 
+  // File Operations & Modals
+  void actionNewFile();
+  void actionOpenFile(const std::string& path = "");
+  void actionSaveFile();
+  void actionSaveAsFile(const std::string& path);
+  void actionCloseFile();
+
+  void drawOpenFileModal();
+  void drawSaveAsModal();
+  void drawCloseConfirmModal();
+
+  // Folder Operations & Modals
+  void drawNewFileModal();
+  void drawNewFolderModal();
+  void drawRenameModal();
+  void drawDeleteConfirmModal();
+
   void executeCommandLine(const std::string& line);
   void executeEditorCode();
   void executeSelectedCode();
+
+  enum class PendingAction {
+    None,
+    NewFile,
+    OpenFile,
+    CloseFile
+  };
+  void executePendingAction();
 
   Session session_;
   FontManager fontManager_;
@@ -46,6 +72,29 @@ private:
   bool showHelpModal_ = false;
   bool figure2dOpen_ = true;
   bool figure3dOpen_ = false; // Opens when 3D plot is requested
+
+  // File Dialog State
+  bool showOpenFileModal_ = false;
+  bool showSaveAsModal_ = false;
+  bool showCloseConfirmModal_ = false;
+  std::string openFileSelectedPath_;
+  char saveAsFilenameBuf_[256] = "untitled.m";
+  char openFileFilterBuf_[128] = "";
+  PendingAction pendingAction_ = PendingAction::None;
+  std::string pendingOpenPath_;
+
+  // Current Folder State
+  std::filesystem::path currentFolder_;
+  char folderPathInputBuf_[512] = "";
+  char folderFilterBuf_[128] = "";
+  bool showNewFileModal_ = false;
+  bool showNewFolderModal_ = false;
+  bool showRenameModal_ = false;
+  bool showDeleteConfirmModal_ = false;
+  char newFileNameBuf_[128] = "script.m";
+  char newFolderNameBuf_[128] = "new_folder";
+  char renameTargetBuf_[256] = "";
+  std::string targetItemPath_;
 };
 
 } // namespace openmat::ide

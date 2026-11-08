@@ -135,6 +135,10 @@ void Plot2D::render(const char* title, bool* p_open) {
   ImGui::Checkbox("Minor", &showMinorGrid);
   responsiveSameLine(110.0f);
   ImGui::Checkbox("Intersections", &showIntersections);
+  responsiveSameLine(85.0f);
+  if (ImGui::Button(holdState ? "Hold: ON" : "Hold: OFF")) {
+    holdState = !holdState;
+  }
   responsiveSameLine(80.0f);
   if (ImGui::Button("Clear Tips")) {
     activeTips_.clear();

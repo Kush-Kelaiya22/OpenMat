@@ -217,23 +217,35 @@ void CodeEditor::render(const char* title, bool* p_open) {
 
   // Status and quick action toolbar with responsive wrapping
   if (ImGui::Button("Run (F5)")) {
-    // caller handles F5
+    requestRun = true;
+  }
+  responsiveSameLine(80.0f);
+  if (ImGui::Button("Eval (F9)")) {
+    requestEval = true;
   }
   responsiveSameLine(90.0f);
-  if (ImGui::Button("Eval Sel (F9)")) {
-    // caller handles F9
+  if (ImGui::Button("New (Ctrl+N)")) {
+    requestNew = true;
   }
-  responsiveSameLine(125.0f);
-  if (ImGui::Button("Breakpoint (F12)")) {
-    toggleBreakpointAtCursor();
+  responsiveSameLine(95.0f);
+  if (ImGui::Button("Open (Ctrl+O)")) {
+    requestOpen = true;
   }
   responsiveSameLine(90.0f);
   if (ImGui::Button("Save (Ctrl+S)")) {
-    saveToFile();
+    requestSave = true;
   }
-  responsiveSameLine(55.0f);
-  if (ImGui::Button("Clear")) {
-    clear();
+  responsiveSameLine(85.0f);
+  if (ImGui::Button("Save As...")) {
+    requestSaveAs = true;
+  }
+  responsiveSameLine(95.0f);
+  if (ImGui::Button("Close (Ctrl+W)")) {
+    requestClose = true;
+  }
+  responsiveSameLine(120.0f);
+  if (ImGui::Button("Breakpoint (F12)")) {
+    toggleBreakpointAtCursor();
   }
   if (ImGui::GetContentRegionAvail().x > 180.0f) {
     ImGui::SameLine();

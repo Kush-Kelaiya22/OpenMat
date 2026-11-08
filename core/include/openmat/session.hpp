@@ -42,10 +42,15 @@ public:
   using Plot2DCallback = std::function<void(const std::string& name, const std::vector<double>& x, const std::vector<double>& y)>;
   using Plot3DCallback = std::function<void(const std::string& title, size_t rows, size_t cols, const std::vector<double>& z)>;
   using Plot3DCurveCallback = std::function<void(const std::string& name, const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& z)>;
+  using PlotClearCallback = std::function<void(bool is3D)>;
 
   void setPlot2DCallback(Plot2DCallback cb) { plot2dCb_ = cb; }
   void setPlot3DCallback(Plot3DCallback cb) { plot3dCb_ = cb; }
   void setPlot3DCurveCallback(Plot3DCurveCallback cb) { plot3dCurveCb_ = cb; }
+  void setPlotClearCallback(PlotClearCallback cb) { plotClearCb_ = cb; }
+
+  bool isHoldOn() const { return holdState_; }
+  void setHoldOn(bool hold) { holdState_ = hold; }
 
   // Precision formatting
   FormatPrecision getFormatPrecision() const { return formatPrecision_; }
@@ -59,6 +64,8 @@ private:
   Plot2DCallback plot2dCb_;
   Plot3DCallback plot3dCb_;
   Plot3DCurveCallback plot3dCurveCb_;
+  PlotClearCallback plotClearCb_;
+  bool holdState_ = false;
   FormatPrecision formatPrecision_ = FormatPrecision::Short;
 };
 

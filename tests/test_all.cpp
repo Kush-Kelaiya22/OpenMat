@@ -264,6 +264,63 @@ TEST(OpenMatSession, FormatPrecisionAndHelp) {
   EXPECT_NE(rPiShort.output.find("3.1416"), std::string::npos);
 }
 
+TEST(OpenMatSession, PlotRetentionAndHold) {
+  Session s;
+  EXPECT_FALSE(s.isHoldOn());
+
+  int clearCount2D = 0;
+  int clearCount3D = 0;
+  s.setPlotClearCallback([&](bool is3D) {
+    if (is3D) clearCount3D++;
+    else clearCount2D++;
+  });
+
+  int plot2dCount = 0;
+  s.setPlot2DCallback([&](const std::string&, const std::vector<double>&, const std::vector<double>&) {
+    plot2dCount++;
+  });
+
+  // 1. Initial plot with hold off: should trigger clear callback
+  s.eval("plot([1, 2, 3], [4, 5, 6]);");
+  EXPECT_EQ(clearCount2D, 1);
+  EXPECT_EQ(plot2dCount, 1);
+
+  // 2. Turn hold on via command
+  auto rHoldOn = s.eval("hold on");
+  EXPECT_TRUE(rHoldOn.ok);
+  EXPECT_TRUE(s.isHoldOn());
+
+  // Plot with hold on: should NOT trigger clear callback
+  s.eval("plot([1, 2, 3], [7, 8, 9]);");
+  EXPECT_EQ(clearCount2D, 1); // Not incremented!
+  EXPECT_EQ(plot2dCount, 2);
+
+  // 3. Toggle hold via 'hold'
+  auto rHoldToggle = s.eval("hold");
+  EXPECT_TRUE(rHoldToggle.ok);
+  EXPECT_FALSE(s.isHoldOn());
+
+  // Plot with hold off again: should trigger clear callback
+  s.eval("plot([1, 2, 3], [10, 11, 12]);");
+  EXPECT_EQ(clearCount2D, 2);
+  EXPECT_EQ(plot2dCount, 3);
+
+  // 4. Test 3D clear callback with 'peaks'
+  int plot3dCount = 0;
+  s.setPlot3DCallback([&](const std::string&, size_t, size_t, const std::vector<double>&) {
+    plot3dCount++;
+  });
+
+  s.eval("peaks;");
+  EXPECT_EQ(clearCount3D, 1);
+  EXPECT_EQ(plot3dCount, 1);
+
+  s.eval("hold on");
+  s.eval("peaks;");
+  EXPECT_EQ(clearCount3D, 1); // Not cleared when hold is on
+  EXPECT_EQ(plot3dCount, 2);
+}
+
 TEST(OpenMatBackend, DynamicGpuAndOffload) {
   EXPECT_FALSE(backend::getDeviceDescription().empty());
 

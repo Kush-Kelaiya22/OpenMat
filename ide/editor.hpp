@@ -43,10 +43,20 @@ public:
   const std::string& getFilePath() const { return filePath_; }
   void setFilePath(const std::string& path) { filePath_ = path; }
   bool isModified() const { return isModified_; }
+  bool isUntitled() const { return filePath_ == "untitled.m" || filePath_.empty(); }
 
   bool showLineNumbers = true;
   bool highlightCurrentLine = true;
   int tabWidth = 4;
+
+  // Action requests from Editor toolbar
+  bool requestRun = false;
+  bool requestEval = false;
+  bool requestNew = false;
+  bool requestOpen = false;
+  bool requestSave = false;
+  bool requestSaveAs = false;
+  bool requestClose = false;
 
 private:
   TextEditor editor_;

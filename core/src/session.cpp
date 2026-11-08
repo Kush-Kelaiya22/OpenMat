@@ -341,6 +341,18 @@ EvalResult Session::evalStatement(std::string stmt) {
     formatPrecision_ = FormatPrecision::Long;
     return {true, "", suppressed};
   }
+  if (stmt == "hold on") {
+    holdState_ = true;
+    return {true, "", suppressed};
+  }
+  if (stmt == "hold off") {
+    holdState_ = false;
+    return {true, "", suppressed};
+  }
+  if (stmt == "hold") {
+    holdState_ = !holdState_;
+    return {true, holdState_ ? "Hold is on\n" : "Hold is off\n", suppressed};
+  }
   if (stmt == "help" || stmt.rfind("help ", 0) == 0) {
     std::string topic = "";
     if (stmt.size() > 5) topic = stmt.substr(5);
@@ -349,6 +361,9 @@ EvalResult Session::evalStatement(std::string stmt) {
   if (stmt == "peaks") {
     Value p = evalExpression("peaks(35)");
     setVariable("ans", p);
+    if (!holdState_ && plotClearCb_) {
+      plotClearCb_(true);
+    }
     if (plot3dCb_) {
       std::vector<double> z(35 * 35);
       for (size_t i = 0; i < 35 * 35; ++i) z[i] = p.asArray().getScalar(i);
@@ -660,6 +675,9 @@ Value Session::evalExpression(std::string expr) {
     // 2D Plotting: takes 1 x and 1 y, or 1 x and multiple y functions
     if (fn == "plot" && !args.empty()) {
       if (plot2dCb_) {
+        if (!holdState_ && plotClearCb_) {
+          plotClearCb_(false);
+        }
         if (args.size() == 1) {
           std::vector<double> x(args[0].numel()), y(args[0].numel());
           for (size_t i = 0; i < args[0].numel(); ++i) {
@@ -693,6 +711,9 @@ Value Session::evalExpression(std::string expr) {
     // 3D Plotting: plot3(x, y, z) or plot3(x, y, z1, z2)
     if (fn == "plot3" && args.size() >= 3) {
       if (plot3dCurveCb_) {
+        if (!holdState_ && plotClearCb_) {
+          plotClearCb_(true);
+        }
         const auto& xVal = args[0];
         const auto& yVal = args[1];
         size_t count = std::min(xVal.numel(), yVal.numel());
@@ -721,6 +742,9 @@ Value Session::evalExpression(std::string expr) {
     // 3D Surfaces: surf(Z), mesh(Z)
     if ((fn == "surf" || fn == "mesh") && !args.empty()) {
       if (plot3dCb_) {
+        if (!holdState_ && plotClearCb_) {
+          plotClearCb_(true);
+        }
         const auto& zVal = args[0];
         size_t rows = zVal.dims().rows();
         size_t cols = zVal.dims().cols();

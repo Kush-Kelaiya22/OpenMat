@@ -6,16 +6,20 @@
 namespace openmat::ide {
 
 enum class Plot3DMode {
-  Surface,
-  Wireframe,
-  Points
+  ShadedFaceted, // Surface with mesh grid lines
+  ShadedSmooth,  // Smooth lit surface without mesh lines
+  Wireframe,     // Wireframe mesh lines only
+  Points         // Point cloud / scatter
 };
 
 enum class Colormap {
   Parula,
   Jet,
   Viridis,
-  Hot
+  Hot,
+  Cool,
+  Plasma,
+  Turbo
 };
 
 struct SurfaceData {
@@ -53,6 +57,8 @@ public:
   void addVector(const std::string& name, float u, float v, float w, float ox = 0, float oy = 0, float oz = 0);
   void clearCurves();
   void clearVectors();
+  void clearSurface();
+  void clearAll();
   void generatePeaks(size_t n = 35);
 
   void render(const char* title, bool* p_open = nullptr);
@@ -66,25 +72,40 @@ public:
   float elevation = 30.0f;  // degrees
   float zoom = 1.0f;
   ImVec2 pan = ImVec2(0.0f, 0.0f);
-  Plot3DMode mode = Plot3DMode::Surface;
+  Plot3DMode mode = Plot3DMode::ShadedFaceted;
   Colormap colormap = Colormap::Parula;
   float lineWidth = 1.5f;
+
+  // Visual Enhancements
+  bool enableLighting = true;
+  bool showColorbar = true;
+  bool showTriad = true;
+  bool showGrid = true;
+  bool showBox = true;
+  bool holdState = false;
+  float zScale = 1.0f;          // Vertical exaggeration (0.1x to 5.0x)
+  float lightAzimuth = 45.0f;   // degrees
+  float lightElevation = 45.0f; // degrees
 
   // Object Rotations
   float rotAngleX = 0.0f; // degrees
   float rotAngleY = 0.0f;
   float rotAngleZ = 0.0f;
 
-  bool showGrid = true;
-  bool showBox = true;
-
   void resetView();
+  void setViewIsometric() { azimuth = -37.5f; elevation = 30.0f; }
+  void setViewTop()       { azimuth = 0.0f;   elevation = 90.0f; }
+  void setViewFront()     { azimuth = 0.0f;   elevation = 0.0f;  }
+  void setViewSide()      { azimuth = 90.0f;  elevation = 0.0f;  }
+  void clearDataTip()     { showDataTip_ = false; isTipPinned_ = false; }
 
 private:
-  ImU32 getColorForHeight(double normalized) const;
+  ImU32 getColorForHeight(double normalized, float lightingFactor = 1.0f) const;
   ImVec2 project(float x, float y, float z, ImVec2 center, float scale) const;
   void drawGridAndBox(ImDrawList* drawList, ImVec2 center, float scale,
                       float minX, float maxX, float minY, float maxY, float minZ, float maxZ);
+  void drawColorbar(ImDrawList* drawList, ImVec2 canvasPos, ImVec2 canvasSize, double minZ, double maxZ);
+  void drawOrientationTriad(ImDrawList* drawList, ImVec2 canvasPos, ImVec2 canvasSize);
   void inspectNearestVertex(ImVec2 mousePos, ImVec2 center, float scale);
 
   SurfaceData surface_;
@@ -100,6 +121,7 @@ private:
 
   // Data tip inspection in 3D
   bool showDataTip_ = false;
+  bool isTipPinned_ = false;
   float tipX_ = 0.0f, tipY_ = 0.0f, tipZ_ = 0.0f;
   ImVec2 tipScreenPos_;
 

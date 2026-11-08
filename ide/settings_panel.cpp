@@ -2,6 +2,7 @@
 #include "imgui.h"
 #include "implot.h"
 #include "openmat/backend.hpp"
+#include "openmat/session.hpp"
 
 namespace openmat::ide {
 
@@ -89,11 +90,11 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d
   }
 }
 
-void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& editor, Plot2D& plot2d, Plot3D& plot3d) {
+void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& editor, Plot2D& plot2d, Plot3D& plot3d, openmat::Session* session) {
   if (!p_open || !*p_open) return;
 
-  ImGui::SetNextWindowSize(ImVec2(540, 440), ImGuiCond_FirstUseEver);
-  ImGui::SetNextWindowSizeConstraints(ImVec2(400.0f, 320.0f), ImVec2(1920.0f, 1080.0f));
+  ImGui::SetNextWindowSize(ImVec2(560, 480), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSizeConstraints(ImVec2(420.0f, 340.0f), ImVec2(1920.0f, 1080.0f));
   if (ImGui::Begin("Preferences & Settings", p_open)) {
     if (ImGui::BeginTabBar("SettingsTabs")) {
       // Tab 1: Fonts & Appearance
@@ -149,7 +150,63 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
         ImGui::EndTabItem();
       }
 
-      // Tab 3: Hardware & GPU Acceleration
+      // Tab 3: Plots & Retention Mode
+      if (ImGui::BeginTabItem("Plots & Figures")) {
+        ImGui::Spacing();
+        ImGui::TextUnformatted("Plot Line & Surface Retention Mode:");
+        ImGui::Spacing();
+
+        bool currentHold = session ? session->isHoldOn() : plot2d.holdState;
+        int retentionMode = currentHold ? 1 : 0;
+
+        if (ImGui::RadioButton("Draw new line / replace previous plot (hold off)", &retentionMode, 0)) {
+          if (session) session->setHoldOn(false);
+          plot2d.holdState = false;
+          plot3d.holdState = false;
+        }
+        if (ImGui::RadioButton("Retain previously generated plots & lines (hold on)", &retentionMode, 1)) {
+          if (session) session->setHoldOn(true);
+          plot2d.holdState = true;
+          plot3d.holdState = true;
+        }
+
+        ImGui::TextDisabled("Controls whether running a script or command again keeps existing plotted lines\nor clears the figure window before rendering the new plot.");
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::TextUnformatted("2D Plot Defaults:");
+        ImGui::Checkbox("2D Grid Lines Visible", &plot2d.showGrid);
+        ImGui::SliderFloat("Default Line Thickness", &plot2d.defaultThickness, 1.0f, 5.0f, "%.1f px");
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::TextUnformatted("3D Visualization Defaults:");
+        ImGui::Checkbox("3D Grid Lines Visible", &plot3d.showGrid);
+        ImGui::SameLine(180.0f);
+        ImGui::Checkbox("3D Bounding Box", &plot3d.showBox);
+        ImGui::SameLine(330.0f);
+        ImGui::Checkbox("Lighting", &plot3d.enableLighting);
+
+        ImGui::Checkbox("Show 3D Orientation Triad", &plot3d.showTriad);
+        ImGui::SameLine(220.0f);
+        ImGui::Checkbox("Show Value Colorbar", &plot3d.showColorbar);
+
+        int cmapIdx = static_cast<int>(plot3d.colormap);
+        const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot", "Cool", "Plasma", "Turbo"};
+        if (ImGui::Combo("3D Colormap", &cmapIdx, cmapNames, 7)) {
+          plot3d.colormap = static_cast<Colormap>(cmapIdx);
+        }
+
+        ImGui::SliderFloat("3D Vertical Exaggeration (Z-Scale)", &plot3d.zScale, 0.2f, 3.0f, "%.1fx");
+
+        ImGui::EndTabItem();
+      }
+
+      // Tab 4: Hardware & GPU Acceleration
       if (ImGui::BeginTabItem("Hardware & Compute")) {
         ImGui::Spacing();
         ImGui::Text("Active Compute Engine: %s", backend::getDeviceDescription().c_str());
@@ -170,7 +227,7 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
         ImGui::EndTabItem();
       }
 
-      // Tab 4: Keyboard Shortcuts & Function Keys
+      // Tab 5: Keyboard Shortcuts & Function Keys
       if (ImGui::BeginTabItem("Keyboard Shortcuts")) {
         ImGui::Spacing();
         ImGui::TextDisabled("Quick Reference Guide for all Function Keys and Application Shortcuts:");

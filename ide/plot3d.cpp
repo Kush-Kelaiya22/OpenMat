@@ -67,6 +67,21 @@ void Plot3D::clearVectors() {
   vectors_.clear();
 }
 
+void Plot3D::clearSurface() {
+  surface_.rows = 0;
+  surface_.cols = 0;
+  surface_.X.clear();
+  surface_.Y.clear();
+  surface_.Z.clear();
+}
+
+void Plot3D::clearAll() {
+  clearSurface();
+  clearCurves();
+  clearVectors();
+  showDataTip_ = false;
+}
+
 void Plot3D::generatePeaks(size_t n) {
   if (n < 2) n = 35;
   surface_.title = "surf(peaks)";
@@ -102,7 +117,7 @@ void Plot3D::generatePeaks(size_t n) {
   showDataTip_ = false;
 }
 
-ImU32 Plot3D::getColorForHeight(double t) const {
+ImU32 Plot3D::getColorForHeight(double t, float lightingFactor) const {
   t = std::clamp(t, 0.0, 1.0);
   float r = 0, g = 0, b = 0;
 
@@ -117,6 +132,25 @@ ImU32 Plot3D::getColorForHeight(double t) const {
       r = std::clamp(3.0f * (float)t, 0.0f, 1.0f);
       g = std::clamp(3.0f * (float)t - 1.0f, 0.0f, 1.0f);
       b = std::clamp(3.0f * (float)t - 2.0f, 0.0f, 1.0f);
+      break;
+    }
+    case Colormap::Cool: {
+      r = (float)t;
+      g = 1.0f - (float)t;
+      b = 1.0f;
+      break;
+    }
+    case Colormap::Plasma: {
+      r = (float)(0.05 + 0.95 * std::pow(t, 0.6));
+      g = (float)(0.02 + 0.88 * std::pow(t, 1.8));
+      b = (float)(0.53 + 0.45 * (1.0 - t));
+      break;
+    }
+    case Colormap::Turbo: {
+      float k = (float)t;
+      r = std::clamp(0.1357f + k * (4.597f + k * (-42.327f + k * (130.588f + k * (-150.566f + k * 58.137f)))), 0.0f, 1.0f);
+      g = std::clamp(0.0914f + k * (2.185f + k * (4.805f + k * (-14.019f + k * (4.212f + k * 4.425f)))), 0.0f, 1.0f);
+      b = std::clamp(0.1066f + k * (12.573f + k * (-62.492f + k * (125.659f + k * (-115.688f + k * 35.815f)))), 0.0f, 1.0f);
       break;
     }
     case Colormap::Viridis: {
@@ -147,11 +181,18 @@ ImU32 Plot3D::getColorForHeight(double t) const {
     }
   }
 
+  r = std::clamp(r * lightingFactor, 0.0f, 1.0f);
+  g = std::clamp(g * lightingFactor, 0.0f, 1.0f);
+  b = std::clamp(b * lightingFactor, 0.0f, 1.0f);
+
   return IM_COL32((int)(r * 255), (int)(g * 255), (int)(b * 255), 255);
 }
 
 ImVec2 Plot3D::project(float x, float y, float z, ImVec2 center, float scale) const {
-  // 1. Apply local object rotations if active
+  // Apply vertical exaggeration (Z-scale)
+  z = z * zScale;
+
+  // 1. Local object rotations
   if (rotAngleX != 0.0f || rotAngleY != 0.0f || rotAngleZ != 0.0f) {
     float rx = rotAngleX * DEG_TO_RAD;
     float ry = rotAngleY * DEG_TO_RAD;
@@ -221,7 +262,6 @@ void Plot3D::drawGridAndBox(ImDrawList* drawList, ImVec2 center, float scale,
 
   // 3. Back Walls (MATLAB 3D Box Style)
   if (showBox) {
-    // Back wall at Y = maxY
     const int zDivs = 4;
     for (int k = 0; k <= zDivs; ++k) {
       float tz = (float)k / (float)zDivs;
@@ -246,19 +286,16 @@ void Plot3D::drawGridAndBox(ImDrawList* drawList, ImVec2 center, float scale,
     ImVec2 b111 = project(maxX, maxY, maxZ, center, scale);
     ImVec2 b011 = project(minX, maxY, maxZ, center, scale);
 
-    // Floor square
     drawList->AddLine(b000, b100, boxCol, 1.2f);
     drawList->AddLine(b100, b110, boxCol, 1.2f);
     drawList->AddLine(b110, b010, boxCol, 1.2f);
     drawList->AddLine(b010, b000, boxCol, 1.2f);
 
-    // Roof square
     drawList->AddLine(b001, b101, boxCol, 1.2f);
     drawList->AddLine(b101, b111, boxCol, 1.2f);
     drawList->AddLine(b111, b011, boxCol, 1.2f);
     drawList->AddLine(b011, b001, boxCol, 1.2f);
 
-    // Pillars
     drawList->AddLine(b000, b001, boxCol, 1.2f);
     drawList->AddLine(b100, b101, boxCol, 1.2f);
     drawList->AddLine(b110, b111, boxCol, 1.2f);
@@ -282,8 +319,81 @@ void Plot3D::drawGridAndBox(ImDrawList* drawList, ImVec2 center, float scale,
   drawList->AddText(ImVec2(axZ.x + 4.0f, axZ.y - 6.0f), IM_COL32(75, 160, 245, 255), "+Z");
 }
 
+void Plot3D::drawColorbar(ImDrawList* drawList, ImVec2 canvasPos, ImVec2 canvasSize, double minZ, double maxZ) {
+  if (canvasSize.x < 240.0f || canvasSize.y < 160.0f) return;
+
+  float barWidth = 16.0f;
+  float barHeight = canvasSize.y * 0.55f;
+  float x0 = canvasPos.x + canvasSize.x - barWidth - 55.0f;
+  float y0 = canvasPos.y + (canvasSize.y - barHeight) * 0.5f;
+
+  const int steps = 40;
+  float stepH = barHeight / steps;
+
+  for (int i = 0; i < steps; ++i) {
+    double tTop = 1.0 - (double)i / steps;
+    double tBot = 1.0 - (double)(i + 1) / steps;
+    ImU32 cTop = getColorForHeight(tTop);
+    ImU32 cBot = getColorForHeight(tBot);
+
+    ImVec2 p0(x0, y0 + i * stepH);
+    ImVec2 p1(x0 + barWidth, y0 + (i + 1) * stepH);
+    drawList->AddRectFilledMultiColor(p0, p1, cTop, cTop, cBot, cBot);
+  }
+
+  // Border
+  drawList->AddRect(ImVec2(x0, y0), ImVec2(x0 + barWidth, y0 + barHeight),
+                    isDark_ ? IM_COL32(120, 130, 150, 255) : IM_COL32(60, 60, 60, 255), 1.0f);
+
+  // Tick marks and numeric labels (5 ticks)
+  ImU32 textCol = isDark_ ? IM_COL32(220, 225, 235, 255) : IM_COL32(30, 30, 30, 255);
+  for (int i = 0; i <= 4; ++i) {
+    float frac = (float)i / 4.0f;
+    float y = y0 + (1.0f - frac) * barHeight;
+    drawList->AddLine(ImVec2(x0 + barWidth, y), ImVec2(x0 + barWidth + 4.0f, y), textCol, 1.0f);
+
+    double val = minZ + frac * (maxZ - minZ);
+    std::ostringstream ss;
+    ss << std::fixed << std::setprecision(1) << val;
+    drawList->AddText(ImVec2(x0 + barWidth + 7.0f, y - 6.0f), textCol, ss.str().c_str());
+  }
+}
+
+void Plot3D::drawOrientationTriad(ImDrawList* drawList, ImVec2 canvasPos, ImVec2 canvasSize) {
+  if (canvasSize.x < 180.0f || canvasSize.y < 140.0f) return;
+
+  ImVec2 triadCenter(canvasPos.x + 45.0f, canvasPos.y + canvasSize.y - 45.0f);
+  float az = azimuth * DEG_TO_RAD;
+  float el = elevation * DEG_TO_RAD;
+  float cosAz = std::cos(az), sinAz = std::sin(az);
+  float cosEl = std::cos(el), sinEl = std::sin(el);
+
+  auto projectTriad = [&](float x, float y, float z) -> ImVec2 {
+    float camX = -sinAz * x + cosAz * y;
+    float camY = -cosAz * sinEl * x - sinAz * sinEl * y + cosEl * z;
+    return ImVec2(triadCenter.x + camX * 28.0f, triadCenter.y - camY * 28.0f);
+  };
+
+  // Background circle for gizmo
+  drawList->AddCircleFilled(triadCenter, 32.0f, isDark_ ? IM_COL32(20, 22, 28, 180) : IM_COL32(240, 242, 246, 180));
+  drawList->AddCircle(triadCenter, 32.0f, isDark_ ? IM_COL32(60, 65, 80, 200) : IM_COL32(180, 185, 195, 200));
+
+  ImVec2 pX = projectTriad(1.0f, 0.0f, 0.0f);
+  ImVec2 pY = projectTriad(0.0f, 1.0f, 0.0f);
+  ImVec2 pZ = projectTriad(0.0f, 0.0f, 1.0f);
+
+  drawList->AddLine(triadCenter, pX, IM_COL32(235, 60, 60, 255), 2.2f);
+  drawList->AddText(ImVec2(pX.x + 2.0f, pX.y - 6.0f), IM_COL32(235, 60, 60, 255), "X");
+
+  drawList->AddLine(triadCenter, pY, IM_COL32(60, 210, 60, 255), 2.2f);
+  drawList->AddText(ImVec2(pY.x + 2.0f, pY.y - 6.0f), IM_COL32(60, 210, 60, 255), "Y");
+
+  drawList->AddLine(triadCenter, pZ, IM_COL32(60, 150, 245, 255), 2.2f);
+  drawList->AddText(ImVec2(pZ.x + 2.0f, pZ.y - 6.0f), IM_COL32(60, 150, 245, 255), "Z");
+}
+
 void Plot3D::inspectNearestVertex(ImVec2 mousePos, ImVec2 center, float scale) {
-  float bestDistSq = 20.0f * 20.0f;
+  float bestDistSq = 25.0f * 25.0f;
   bool foundTip = false;
 
   for (size_t r = 0; r < surface_.rows; ++r) {
@@ -326,6 +436,10 @@ void Plot3D::inspectNearestVertex(ImVec2 mousePos, ImVec2 center, float scale) {
 
   if (foundTip) {
     showDataTip_ = true;
+    isTipPinned_ = true;
+  } else {
+    showDataTip_ = false;
+    isTipPinned_ = false;
   }
 }
 
@@ -344,9 +458,29 @@ void Plot3D::render(const char* title, bool* p_open) {
     }
   };
 
-  // Navigation & Control Toolbar with responsive wrapping
+  // Row 1: Camera Presets & Reset
   if (ImGui::Button("Reset View")) {
     resetView();
+  }
+  responsiveSameLine(85.0f);
+  if (ImGui::Button("3D Iso")) {
+    setViewIsometric();
+  }
+  responsiveSameLine(70.0f);
+  if (ImGui::Button("Top (XY)")) {
+    setViewTop();
+  }
+  responsiveSameLine(75.0f);
+  if (ImGui::Button("Front (XZ)")) {
+    setViewFront();
+  }
+  responsiveSameLine(70.0f);
+  if (ImGui::Button("Side (YZ)")) {
+    setViewSide();
+  }
+  responsiveSameLine(85.0f);
+  if (ImGui::Button(holdState ? "Hold: ON" : "Hold: OFF")) {
+    holdState = !holdState;
   }
   responsiveSameLine(90.0f);
   if (ImGui::Button("Zoom In (+)")) {
@@ -356,29 +490,43 @@ void Plot3D::render(const char* title, bool* p_open) {
   if (ImGui::Button("Zoom Out (-)")) {
     zoom = std::clamp(zoom * 0.80f, 0.15f, 25.0f);
   }
-  responsiveSameLine(60.0f);
-  ImGui::Checkbox("Grid", &showGrid);
-  responsiveSameLine(60.0f);
-  ImGui::Checkbox("Box", &showBox);
-  responsiveSameLine(120.0f);
-  if (ImGui::Button(showTransformPanel_ ? "Hide Rotations" : "Transform / Vectors")) {
-    showTransformPanel_ = !showTransformPanel_;
-  }
-  responsiveSameLine(95.0f);
-  ImGui::SetNextItemWidth(90.0f);
+
+  // Row 2: Shading, Colormap, & Feature Toggles
+  ImGui::SetNextItemWidth(110.0f);
   int currentMode = static_cast<int>(mode);
-  const char* modeNames[] = {"Surface", "Wireframe", "Points"};
-  if (ImGui::Combo("##Mode", &currentMode, modeNames, 3)) {
+  const char* modeNames[] = {"Faceted Shaded", "Smooth Shaded", "Wireframe Mesh", "Scatter Points"};
+  if (ImGui::Combo("##Mode", &currentMode, modeNames, 4)) {
     mode = static_cast<Plot3DMode>(currentMode);
   }
   responsiveSameLine(95.0f);
   ImGui::SetNextItemWidth(90.0f);
   int currentCmap = static_cast<int>(colormap);
-  const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot"};
-  if (ImGui::Combo("##Colormap", &currentCmap, cmapNames, 4)) {
+  const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot", "Cool", "Plasma", "Turbo"};
+  if (ImGui::Combo("##Colormap", &currentCmap, cmapNames, 7)) {
     colormap = static_cast<Colormap>(currentCmap);
   }
-  if (ImGui::GetContentRegionAvail().x > 200.0f) {
+  responsiveSameLine(60.0f);
+  ImGui::Checkbox("Grid", &showGrid);
+  responsiveSameLine(60.0f);
+  ImGui::Checkbox("Box", &showBox);
+  responsiveSameLine(70.0f);
+  ImGui::Checkbox("Light", &enableLighting);
+  responsiveSameLine(80.0f);
+  ImGui::Checkbox("Colorbar", &showColorbar);
+  responsiveSameLine(100.0f);
+  ImGui::SetNextItemWidth(75.0f);
+  ImGui::SliderFloat("Z-Scale", &zScale, 0.2f, 3.0f, "%.1fx");
+  responsiveSameLine(120.0f);
+  if (ImGui::Button(showTransformPanel_ ? "Hide Controls" : "Controls & Light")) {
+    showTransformPanel_ = !showTransformPanel_;
+  }
+  if (showDataTip_) {
+    responsiveSameLine(90.0f);
+    if (ImGui::SmallButton("Clear Pin")) {
+      clearDataTip();
+    }
+  }
+  if (ImGui::GetContentRegionAvail().x > 180.0f) {
     ImGui::SameLine();
     ImGui::TextDisabled("Az: %.0f | El: %.0f | Zoom: %.2fx", azimuth, elevation, zoom);
   }
@@ -396,6 +544,14 @@ void Plot3D::render(const char* title, bool* p_open) {
     responsiveSameLine(105.0f);
     ImGui::SetNextItemWidth(100.0f);
     ImGui::SliderFloat("Rot Z", &rotAngleZ, -180.0f, 180.0f, "%.0f");
+
+    ImGui::Text("Sun Light Direction:");
+    responsiveSameLine(115.0f);
+    ImGui::SetNextItemWidth(90.0f);
+    ImGui::SliderFloat("Light Azimuth", &lightAzimuth, -180.0f, 180.0f, "%.0f");
+    responsiveSameLine(115.0f);
+    ImGui::SetNextItemWidth(90.0f);
+    ImGui::SliderFloat("Light Elev", &lightElevation, 0.0f, 90.0f, "%.0f");
 
     responsiveSameLine(105.0f);
     if (ImGui::SmallButton("Add XYZ Basis")) {
@@ -420,8 +576,8 @@ void Plot3D::render(const char* title, bool* p_open) {
   ImDrawList* drawList = ImGui::GetWindowDrawList();
 
   // Adaptive Dark/Light canvas background
-  ImU32 bgCol = isDark_ ? IM_COL32(20, 22, 26, 255) : IM_COL32(245, 246, 248, 255);
-  ImU32 borderCol = isDark_ ? IM_COL32(50, 55, 65, 255) : IM_COL32(195, 200, 205, 255);
+  ImU32 bgCol = isDark_ ? IM_COL32(18, 20, 24, 255) : IM_COL32(245, 246, 248, 255);
+  ImU32 borderCol = isDark_ ? IM_COL32(48, 52, 62, 255) : IM_COL32(195, 200, 205, 255);
 
   drawList->AddRectFilled(canvasPos, ImVec2(canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y), bgCol);
   drawList->AddRect(canvasPos, ImVec2(canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y), borderCol);
@@ -481,7 +637,6 @@ void Plot3D::render(const char* title, bool* p_open) {
       lastMousePos_ = mousePos;
     } else {
       isDragging_ = false;
-      // If released without significant dragging, trigger Data Tip
       if (totalDragDist_ < 5.0f) {
         inspectNearestVertex(mousePos, center, scale);
       }
@@ -516,7 +671,7 @@ void Plot3D::render(const char* title, bool* p_open) {
     drawGridAndBox(drawList, center, scale, minX, maxX, minY, maxY, minZ, maxZ);
   }
 
-  // 2. Draw Surface (if loaded)
+  // 2. Draw Surface with Dynamic Directional Lighting (Phong / Lambert Shading)
   if (surface_.rows > 1 && surface_.cols > 1) {
     double zSpan = (surface_.maxZ - surface_.minZ);
     if (zSpan <= 0.0) zSpan = 1.0;
@@ -536,6 +691,13 @@ void Plot3D::render(const char* title, bool* p_open) {
     std::vector<Quad3D> quads;
     quads.reserve((R - 1) * (C - 1));
 
+    // Directional light from configurable azimuth and elevation
+    float laz = lightAzimuth * DEG_TO_RAD;
+    float lel = lightElevation * DEG_TO_RAD;
+    float lx = std::cos(laz) * std::cos(lel);
+    float ly = std::sin(laz) * std::cos(lel);
+    float lz = std::sin(lel);
+
     for (size_t r = 0; r + 1 < R; ++r) {
       for (size_t c = 0; c + 1 < C; ++c) {
         size_t i00 = r * C + c;
@@ -553,6 +715,21 @@ void Plot3D::render(const char* title, bool* p_open) {
         float avgZ = (z0 + z1 + z2 + z3) * 0.25f;
         float depth = avgX * std::sin(az) * std::sin(el) + avgY * std::cos(az) * std::sin(el) + avgZ * std::cos(el);
 
+        // Surface normal for lighting
+        float dx1 = x1 - x0, dy1 = y1 - y0, dz1 = z1 - z0;
+        float dx2 = x3 - x0, dy2 = y3 - y0, dz2 = z3 - z0;
+        float nx = dy1 * dz2 - dz1 * dy2;
+        float ny = dz1 * dx2 - dx1 * dz2;
+        float nz = dx1 * dy2 - dy1 * dx2;
+        float nLen = std::sqrt(nx * nx + ny * ny + nz * nz);
+
+        float lightingFactor = 1.0f;
+        if (enableLighting && nLen > 1e-6f) {
+          nx /= nLen; ny /= nLen; nz /= nLen;
+          float diffuse = std::max(0.18f, std::abs(nx * lx + ny * ly + nz * lz));
+          lightingFactor = 0.35f + 0.65f * diffuse;
+        }
+
         double avgNormZ = ((surface_.Z[i00] + surface_.Z[i01] + surface_.Z[i11] + surface_.Z[i10]) * 0.25 - surface_.minZ) / zSpan;
 
         Quad3D q;
@@ -561,7 +738,7 @@ void Plot3D::render(const char* title, bool* p_open) {
         q.p2 = project(x2, y2, z2, center, scale);
         q.p3 = project(x3, y3, z3, center, scale);
         q.depth = depth;
-        q.color = getColorForHeight(avgNormZ);
+        q.color = getColorForHeight(avgNormZ, lightingFactor);
         quads.push_back(q);
       }
     }
@@ -570,14 +747,18 @@ void Plot3D::render(const char* title, bool* p_open) {
       return a.depth < b.depth;
     });
 
-    ImU32 meshLineCol = isDark_ ? IM_COL32(30, 32, 40, 80) : IM_COL32(60, 60, 60, 80);
+    ImU32 meshLineCol = isDark_ ? IM_COL32(30, 32, 40, 75) : IM_COL32(50, 50, 60, 75);
 
     for (const auto& q : quads) {
-      if (mode == Plot3DMode::Surface) {
+      if (mode == Plot3DMode::ShadedFaceted) {
         drawList->AddQuadFilled(q.p0, q.p1, q.p2, q.p3, q.color);
-        drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, meshLineCol, 0.8f);
+        drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, meshLineCol, 0.7f);
+      } else if (mode == Plot3DMode::ShadedSmooth) {
+        drawList->AddQuadFilled(q.p0, q.p1, q.p2, q.p3, q.color);
       } else if (mode == Plot3DMode::Wireframe) {
         drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, q.color, lineWidth);
+      } else if (mode == Plot3DMode::Points) {
+        drawList->AddCircleFilled(q.p0, 2.5f, q.color);
       }
     }
   }
@@ -600,10 +781,8 @@ void Plot3D::render(const char* title, bool* p_open) {
     ImVec2 originPt = project(vec.ox, vec.oy, vec.oz, center, scale);
     ImVec2 tipPt = project(vec.ox + vec.u, vec.oy + vec.v, vec.oz + vec.w, center, scale);
 
-    // Vector shaft
     drawList->AddLine(originPt, tipPt, col, 3.0f);
 
-    // Arrowhead
     float dx = tipPt.x - originPt.x;
     float dy = tipPt.y - originPt.y;
     float len = std::sqrt(dx * dx + dy * dy);
@@ -618,11 +797,20 @@ void Plot3D::render(const char* title, bool* p_open) {
       drawList->AddTriangleFilled(tipPt, a1, a2, col);
     }
 
-    // Label
     drawList->AddText(ImVec2(tipPt.x + 6.0f, tipPt.y - 6.0f), col, vec.name.c_str());
   }
 
-  // 5. Data Tip in 3D
+  // 5. Draw Orientation Triad (Compass Gizmo in bottom-left corner)
+  if (showTriad) {
+    drawOrientationTriad(drawList, canvasPos, canvasSize);
+  }
+
+  // 6. Draw Vertical Colorbar on the right
+  if (showColorbar && surface_.rows > 1) {
+    drawColorbar(drawList, canvasPos, canvasSize, surface_.minZ, surface_.maxZ);
+  }
+
+  // 7. Data Tip in 3D
   if (showDataTip_) {
     tipScreenPos_ = project(tipX_, tipY_, tipZ_, center, scale);
     drawList->AddCircleFilled(tipScreenPos_, 5.0f, IM_COL32(230, 40, 40, 255));

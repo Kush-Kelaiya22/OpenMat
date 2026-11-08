@@ -2,6 +2,10 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <chrono>
+#include <iomanip>
+#include <cstring>
+#include <cctype>
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "openmat/version.hpp"
@@ -21,6 +25,28 @@ std::string trim(const std::string& str) {
 } // namespace
 
 App::App() {
+  std::error_code ec;
+  currentFolder_ = std::filesystem::current_path(ec);
+  std::string curStr = currentFolder_.string();
+#ifdef _WIN32
+  strncpy_s(folderPathInputBuf_, curStr.c_str(), sizeof(folderPathInputBuf_) - 1);
+#else
+  strncpy(folderPathInputBuf_, curStr.c_str(), sizeof(folderPathInputBuf_) - 1);
+#endif
+
+  // Synchronize plot retention callback with 2D and 3D visualization windows
+  session_.setPlotClearCallback([this](bool is3D) {
+    if (is3D) {
+      if (!plot3d_.holdState) {
+        plot3d_.clearAll();
+      }
+    } else {
+      if (!plot2d_.holdState) {
+        plot2d_.clear();
+      }
+    }
+  });
+
   // 1. Connect session 2D plot callback
   session_.setPlot2DCallback([this](const std::string& name, const std::vector<double>& x, const std::vector<double>& y) {
     plot2d_.addSeries(name, x, y);
@@ -107,16 +133,34 @@ void App::processKeyboardShortcuts() {
 
   // Ctrl+N: New Script
   if (ctrl && !shift && ImGui::IsKeyPressed(ImGuiKey_N, false)) {
-    editor_.clear();
+    actionNewFile();
+  }
+
+  // Ctrl+O: Open Script File
+  if (ctrl && !shift && ImGui::IsKeyPressed(ImGuiKey_O, false)) {
+    actionOpenFile();
   }
 
   // Ctrl+S: Save Script
   if (ctrl && !shift && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
-    if (editor_.saveToFile()) {
-      terminal_.printOutput("Saved: " + editor_.getFilePath() + "\n");
-    } else {
-      terminal_.printOutput("Error: Could not save file.\n", true);
-    }
+    actionSaveFile();
+  }
+
+  // Ctrl+Shift+S: Save As Script
+  if (ctrl && shift && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+    std::string name = std::filesystem::path(editor_.getFilePath()).filename().string();
+    if (name.empty()) name = "untitled.m";
+#ifdef _WIN32
+    strncpy_s(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
+#else
+    strncpy(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
+#endif
+    showSaveAsModal_ = true;
+  }
+
+  // Ctrl+W: Close File
+  if (ctrl && !shift && ImGui::IsKeyPressed(ImGuiKey_W, false)) {
+    actionCloseFile();
   }
 
   // Ctrl+L: Clear Command Window screen (clc)
@@ -165,6 +209,43 @@ void App::processKeyboardShortcuts() {
 void App::drawFrame() {
   processKeyboardShortcuts();
 
+  // Handle Editor toolbar action requests
+  if (editor_.requestRun) {
+    editor_.requestRun = false;
+    executeEditorCode();
+  }
+  if (editor_.requestEval) {
+    editor_.requestEval = false;
+    executeSelectedCode();
+  }
+  if (editor_.requestNew) {
+    editor_.requestNew = false;
+    actionNewFile();
+  }
+  if (editor_.requestOpen) {
+    editor_.requestOpen = false;
+    actionOpenFile();
+  }
+  if (editor_.requestSave) {
+    editor_.requestSave = false;
+    actionSaveFile();
+  }
+  if (editor_.requestSaveAs) {
+    editor_.requestSaveAs = false;
+    std::string name = std::filesystem::path(editor_.getFilePath()).filename().string();
+    if (name.empty()) name = "untitled.m";
+#ifdef _WIN32
+    strncpy_s(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
+#else
+    strncpy(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
+#endif
+    showSaveAsModal_ = true;
+  }
+  if (editor_.requestClose) {
+    editor_.requestClose = false;
+    actionCloseFile();
+  }
+
   drawDockspace();
   drawCurrentFolder();
   editor_.render("Editor");
@@ -184,18 +265,43 @@ void App::drawFrame() {
 
   // Preferences & Settings Dialog
   if (showSettings_) {
-    settings_.render(&showSettings_, fontManager_, editor_, plot2d_, plot3d_);
+    settings_.render(&showSettings_, fontManager_, editor_, plot2d_, plot3d_, &session_);
   }
 
   // Help & Shortcuts Modal
   if (showHelpModal_) {
     drawHelpModal();
   }
+
+  // File Operations Modals
+  if (showOpenFileModal_) {
+    drawOpenFileModal();
+  }
+  if (showSaveAsModal_) {
+    drawSaveAsModal();
+  }
+  if (showCloseConfirmModal_) {
+    drawCloseConfirmModal();
+  }
+
+  // Folder Operations Modals
+  if (showNewFileModal_) {
+    drawNewFileModal();
+  }
+  if (showNewFolderModal_) {
+    drawNewFolderModal();
+  }
+  if (showRenameModal_) {
+    drawRenameModal();
+  }
+  if (showDeleteConfirmModal_) {
+    drawDeleteConfirmModal();
+  }
 }
 
 void App::drawHelpModal() {
-  ImGui::SetNextWindowSize(ImVec2(560, 480), ImGuiCond_FirstUseEver);
-  ImGui::SetNextWindowSizeConstraints(ImVec2(380.0f, 280.0f), ImVec2(1920.0f, 1080.0f));
+  ImGui::SetNextWindowSize(ImVec2(580, 520), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSizeConstraints(ImVec2(400.0f, 300.0f), ImVec2(1920.0f, 1080.0f));
   if (ImGui::Begin("Keyboard Shortcuts & Help (F1)", &showHelpModal_)) {
     ImGui::TextDisabled("Quick Reference for Function Keys and Global Keyboard Shortcuts");
     ImGui::Separator();
@@ -214,7 +320,10 @@ void App::drawHelpModal() {
       {"F10", "Toggle Plot", "Toggle between 2D Figure and 3D View windows"},
       {"F12", "Toggle Breakpoint", "Set or remove visual breakpoint on current line"},
       {"Ctrl+N", "New Script", "Clear editor buffer and start fresh script"},
+      {"Ctrl+O", "Open Script", "Open a script file from disk"},
       {"Ctrl+S", "Save Script", "Save current script file to disk"},
+      {"Ctrl+Shift+S", "Save As", "Save script under a new filename/path"},
+      {"Ctrl+W", "Close File", "Close active script buffer in editor"},
       {"Ctrl+L", "Clear Screen", "Clear Command Window buffer (clc)"},
       {"Ctrl+Enter", "Run Line", "Execute current line or selection in terminal"},
       {"Ctrl+,", "Preferences", "Open Preferences & Settings dialog"},
@@ -309,14 +418,45 @@ void App::drawDockspace() {
 
 void App::drawToolstrip() {
   if (ImGui::BeginMenuBar()) {
+    if (ImGui::BeginMenu("FILE")) {
+      if (ImGui::MenuItem("New Script", "Ctrl+N")) {
+        actionNewFile();
+      }
+      if (ImGui::MenuItem("Open File...", "Ctrl+O")) {
+        actionOpenFile();
+      }
+      if (ImGui::MenuItem("Save", "Ctrl+S")) {
+        actionSaveFile();
+      }
+      if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S")) {
+        std::string name = std::filesystem::path(editor_.getFilePath()).filename().string();
+        if (name.empty()) name = "untitled.m";
+#ifdef _WIN32
+        strncpy_s(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
+#else
+        strncpy(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
+#endif
+        showSaveAsModal_ = true;
+      }
+      if (ImGui::MenuItem("Close File", "Ctrl+W")) {
+        actionCloseFile();
+      }
+      ImGui::Separator();
+      if (ImGui::MenuItem("Preferences & Settings...", "Ctrl+,")) {
+        showSettings_ = true;
+      }
+      ImGui::EndMenu();
+    }
+
     if (ImGui::BeginMenu("HOME")) {
       if (ImGui::MenuItem("New Script", "Ctrl+N")) {
-        editor_.clear();
+        actionNewFile();
+      }
+      if (ImGui::MenuItem("Open File...", "Ctrl+O")) {
+        actionOpenFile();
       }
       if (ImGui::MenuItem("Save Script", "Ctrl+S")) {
-        if (editor_.saveToFile()) {
-          terminal_.printOutput("Saved: " + editor_.getFilePath() + "\n");
-        }
+        actionSaveFile();
       }
       if (ImGui::MenuItem("Clear Workspace")) {
         session_.clear();
@@ -353,6 +493,14 @@ void App::drawToolstrip() {
     }
 
     if (ImGui::BeginMenu("PLOTS")) {
+      bool isHold = session_.isHoldOn();
+      if (ImGui::MenuItem("Retain Plots (hold on)", nullptr, isHold)) {
+        bool newHold = !isHold;
+        session_.setHoldOn(newHold);
+        plot2d_.holdState = newHold;
+        plot3d_.holdState = newHold;
+      }
+      ImGui::Separator();
       if (ImGui::MenuItem("2D Plot Window")) {
         figure2dOpen_ = true;
       }
@@ -372,10 +520,12 @@ void App::drawToolstrip() {
         plot3d_.addVector("Z", 0.0f, 0.0f, 2.0f);
         figure3dOpen_ = true;
       }
-      if (ImGui::MenuItem("Clear All Plots")) {
+      ImGui::Separator();
+      if (ImGui::MenuItem("Clear All Plots (clf)")) {
         plot2d_.clear();
         plot3d_.clearCurves();
         plot3d_.clearVectors();
+        plot3d_.clearSurface();
       }
       ImGui::EndMenu();
     }
@@ -481,26 +631,647 @@ void App::drawWorkspace() {
   ImGui::End();
 }
 
+void App::actionNewFile() {
+  if (editor_.isModified()) {
+    pendingAction_ = PendingAction::NewFile;
+    showCloseConfirmModal_ = true;
+  } else {
+    editor_.clear();
+    terminal_.printOutput("New script created.\n");
+  }
+}
+
+void App::actionOpenFile(const std::string& path) {
+  if (path.empty()) {
+    openFileSelectedPath_ = "";
+    showOpenFileModal_ = true;
+    return;
+  }
+  if (editor_.isModified()) {
+    pendingAction_ = PendingAction::OpenFile;
+    pendingOpenPath_ = path;
+    showCloseConfirmModal_ = true;
+  } else {
+    if (editor_.loadFromFile(path)) {
+      terminal_.printOutput("Opened: " + path + "\n");
+    } else {
+      terminal_.printOutput("Error: Could not open file '" + path + "'.\n", true);
+    }
+  }
+}
+
+void App::actionSaveFile() {
+  if (editor_.isUntitled()) {
+    std::string name = std::filesystem::path(editor_.getFilePath()).filename().string();
+    if (name.empty()) name = "untitled.m";
+#ifdef _WIN32
+    strncpy_s(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
+#else
+    strncpy(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
+#endif
+    showSaveAsModal_ = true;
+  } else {
+    if (editor_.saveToFile()) {
+      terminal_.printOutput("Saved: " + editor_.getFilePath() + "\n");
+    } else {
+      terminal_.printOutput("Error: Could not save file '" + editor_.getFilePath() + "'.\n", true);
+    }
+  }
+}
+
+void App::actionSaveAsFile(const std::string& path) {
+  if (path.empty()) return;
+  std::filesystem::path p(path);
+  if (!p.is_absolute()) {
+    p = currentFolder_ / p;
+  }
+  if (p.extension() != ".m") {
+    p += ".m";
+  }
+  if (editor_.saveToFile(p.string())) {
+    terminal_.printOutput("Saved as: " + p.string() + "\n");
+    showSaveAsModal_ = false;
+  } else {
+    terminal_.printOutput("Error: Could not save file '" + p.string() + "'.\n", true);
+  }
+}
+
+void App::actionCloseFile() {
+  if (editor_.isModified()) {
+    pendingAction_ = PendingAction::CloseFile;
+    showCloseConfirmModal_ = true;
+  } else {
+    editor_.clear();
+    terminal_.printOutput("File closed.\n");
+  }
+}
+
+void App::executePendingAction() {
+  switch (pendingAction_) {
+    case PendingAction::NewFile:
+      editor_.clear();
+      terminal_.printOutput("New script created.\n");
+      break;
+    case PendingAction::OpenFile:
+      if (!pendingOpenPath_.empty()) {
+        if (editor_.loadFromFile(pendingOpenPath_)) {
+          terminal_.printOutput("Opened: " + pendingOpenPath_ + "\n");
+        } else {
+          terminal_.printOutput("Error: Could not open file '" + pendingOpenPath_ + "'.\n", true);
+        }
+        pendingOpenPath_.clear();
+      }
+      break;
+    case PendingAction::CloseFile:
+      editor_.clear();
+      terminal_.printOutput("File closed.\n");
+      break;
+    default:
+      break;
+  }
+  pendingAction_ = PendingAction::None;
+}
+
+void App::drawOpenFileModal() {
+  ImGui::SetNextWindowSize(ImVec2(600, 420), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSizeConstraints(ImVec2(400.0f, 300.0f), ImVec2(1920.0f, 1080.0f));
+  if (ImGui::Begin("Open Script File (Ctrl+O)", &showOpenFileModal_, ImGuiWindowFlags_NoCollapse)) {
+    ImGui::TextDisabled("Location: %s", currentFolder_.string().c_str());
+    ImGui::Spacing();
+
+    // Filter box
+    ImGui::SetNextItemWidth(250.0f);
+    ImGui::InputTextWithHint("##OpenFilter", "Filter files (*.m)...", openFileFilterBuf_, sizeof(openFileFilterBuf_));
+    ImGui::SameLine();
+    if (ImGui::Button("Clear##OpenFilter")) {
+      openFileFilterBuf_[0] = '\0';
+    }
+
+    ImGui::Spacing();
+    float listHeight = ImGui::GetContentRegionAvail().y - 75.0f;
+    if (listHeight < 120.0f) listHeight = 120.0f;
+
+    std::string filter = openFileFilterBuf_;
+    for (auto& c : filter) c = static_cast<char>(std::tolower(c));
+
+    ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
+    if (ImGui::BeginTable("OpenFileTable", 3, flags, ImVec2(0, listHeight))) {
+      ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 200.0f);
+      ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 65.0f);
+      ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 75.0f);
+      ImGui::TableHeadersRow();
+
+      std::error_code ec;
+      for (const auto& entry : std::filesystem::directory_iterator(currentFolder_, ec)) {
+        if (entry.is_directory(ec)) continue;
+        std::string filename = entry.path().filename().string();
+        std::string lowerName = filename;
+        for (auto& c : lowerName) c = static_cast<char>(std::tolower(c));
+
+        if (!filter.empty() && lowerName.find(filter) == std::string::npos) {
+          continue;
+        }
+
+        bool isM = entry.path().extension() == ".m";
+        bool isSelected = (openFileSelectedPath_ == entry.path().string());
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        if (ImGui::Selectable(filename.c_str(), isSelected, ImGuiSelectableFlags_SpanAllColumns)) {
+          openFileSelectedPath_ = entry.path().string();
+        }
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
+          actionOpenFile(entry.path().string());
+          showOpenFileModal_ = false;
+        }
+
+        ImGui::TableNextColumn();
+        if (isM) {
+          ImGui::TextColored(ImVec4(0.3f, 0.8f, 1.0f, 1.0f), "MATLAB");
+        } else {
+          ImGui::TextUnformatted(entry.path().extension().string().c_str());
+        }
+
+        ImGui::TableNextColumn();
+        auto sz = entry.file_size(ec);
+        if (!ec) {
+          if (sz < 1024) ImGui::Text("%zu B", (size_t)sz);
+          else if (sz < 1024 * 1024) ImGui::Text("%.1f KB", sz / 1024.0);
+          else ImGui::Text("%.1f MB", sz / (1024.0 * 1024.0));
+        } else {
+          ImGui::TextUnformatted("-");
+        }
+      }
+      ImGui::EndTable();
+    }
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    std::string displayName = std::filesystem::path(openFileSelectedPath_).filename().string();
+    ImGui::Text("Selected: %s", displayName.empty() ? "(None)" : displayName.c_str());
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x - 170.0f);
+
+    if (ImGui::Button("Open", ImVec2(80, 0)) && !openFileSelectedPath_.empty()) {
+      actionOpenFile(openFileSelectedPath_);
+      showOpenFileModal_ = false;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(80, 0))) {
+      showOpenFileModal_ = false;
+    }
+  }
+  ImGui::End();
+}
+
+void App::drawSaveAsModal() {
+  ImGui::SetNextWindowSize(ImVec2(480, 220), ImGuiCond_FirstUseEver);
+  if (ImGui::Begin("Save Script As (Ctrl+Shift+S)", &showSaveAsModal_, ImGuiWindowFlags_NoCollapse)) {
+    ImGui::TextDisabled("Folder: %s", currentFolder_.string().c_str());
+    ImGui::Spacing();
+    ImGui::TextUnformatted("File Name:");
+    ImGui::SetNextItemWidth(-1.0f);
+    bool enterPressed = ImGui::InputText("##SaveAsName", saveAsFilenameBuf_, sizeof(saveAsFilenameBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    if (ImGui::Button("Save", ImVec2(100, 0)) || enterPressed) {
+      if (strlen(saveAsFilenameBuf_) > 0) {
+        actionSaveAsFile(saveAsFilenameBuf_);
+      }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(100, 0))) {
+      showSaveAsModal_ = false;
+    }
+  }
+  ImGui::End();
+}
+
+void App::drawCloseConfirmModal() {
+  ImGui::SetNextWindowSize(ImVec2(460, 180), ImGuiCond_FirstUseEver);
+  if (ImGui::Begin("Unsaved Changes###CloseConfirmModal", &showCloseConfirmModal_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
+    ImGui::TextWrapped("The script '%s' has unsaved changes.\nDo you want to save before proceeding?", editor_.getFilePath().c_str());
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    if (ImGui::Button("Save and Continue", ImVec2(140, 0))) {
+      if (editor_.isUntitled()) {
+        showCloseConfirmModal_ = false;
+        showSaveAsModal_ = true;
+      } else {
+        editor_.saveToFile();
+        executePendingAction();
+        showCloseConfirmModal_ = false;
+      }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Don't Save", ImVec2(100, 0))) {
+      executePendingAction();
+      showCloseConfirmModal_ = false;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(80, 0))) {
+      pendingAction_ = PendingAction::None;
+      showCloseConfirmModal_ = false;
+    }
+  }
+  ImGui::End();
+}
+
+void App::drawNewFileModal() {
+  ImGui::SetNextWindowSize(ImVec2(440, 190), ImGuiCond_FirstUseEver);
+  if (ImGui::Begin("Create New Script File", &showNewFileModal_, ImGuiWindowFlags_NoCollapse)) {
+    ImGui::TextDisabled("Location: %s", currentFolder_.string().c_str());
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Script Name (*.m):");
+    ImGui::SetNextItemWidth(-1.0f);
+    bool enter = ImGui::InputText("##NewFileName", newFileNameBuf_, sizeof(newFileNameBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    if (ImGui::Button("Create & Open", ImVec2(120, 0)) || enter) {
+      if (strlen(newFileNameBuf_) > 0) {
+        std::filesystem::path p = currentFolder_ / newFileNameBuf_;
+        if (p.extension() != ".m") p += ".m";
+        std::ofstream f(p);
+        if (f.is_open()) {
+          f << "% " << p.filename().string() << "\n% Created with OpenMat\n\n";
+          f.close();
+          actionOpenFile(p.string());
+          showNewFileModal_ = false;
+        } else {
+          terminal_.printOutput("Error: Could not create file " + p.string() + "\n", true);
+        }
+      }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(80, 0))) {
+      showNewFileModal_ = false;
+    }
+  }
+  ImGui::End();
+}
+
+void App::drawNewFolderModal() {
+  ImGui::SetNextWindowSize(ImVec2(440, 190), ImGuiCond_FirstUseEver);
+  if (ImGui::Begin("Create New Folder", &showNewFolderModal_, ImGuiWindowFlags_NoCollapse)) {
+    ImGui::TextDisabled("Location: %s", currentFolder_.string().c_str());
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Folder Name:");
+    ImGui::SetNextItemWidth(-1.0f);
+    bool enter = ImGui::InputText("##NewFolderName", newFolderNameBuf_, sizeof(newFolderNameBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    if (ImGui::Button("Create Folder", ImVec2(120, 0)) || enter) {
+      if (strlen(newFolderNameBuf_) > 0) {
+        std::error_code ec;
+        std::filesystem::path p = currentFolder_ / newFolderNameBuf_;
+        if (std::filesystem::create_directories(p, ec)) {
+          terminal_.printOutput("Created directory: " + p.string() + "\n");
+          showNewFolderModal_ = false;
+        } else {
+          terminal_.printOutput("Error: Could not create directory " + p.string() + "\n", true);
+        }
+      }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(80, 0))) {
+      showNewFolderModal_ = false;
+    }
+  }
+  ImGui::End();
+}
+
+void App::drawRenameModal() {
+  ImGui::SetNextWindowSize(ImVec2(440, 190), ImGuiCond_FirstUseEver);
+  if (ImGui::Begin("Rename Item", &showRenameModal_, ImGuiWindowFlags_NoCollapse)) {
+    ImGui::TextDisabled("Renaming: %s", std::filesystem::path(targetItemPath_).filename().string().c_str());
+    ImGui::Spacing();
+    ImGui::TextUnformatted("New Name:");
+    ImGui::SetNextItemWidth(-1.0f);
+    bool enter = ImGui::InputText("##RenameTarget", renameTargetBuf_, sizeof(renameTargetBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    if (ImGui::Button("Rename", ImVec2(100, 0)) || enter) {
+      if (strlen(renameTargetBuf_) > 0) {
+        std::error_code ec;
+        std::filesystem::path oldP(targetItemPath_);
+        std::filesystem::path newP = oldP.parent_path() / renameTargetBuf_;
+        std::filesystem::rename(oldP, newP, ec);
+        if (!ec) {
+          terminal_.printOutput("Renamed to: " + newP.string() + "\n");
+          showRenameModal_ = false;
+        } else {
+          terminal_.printOutput("Error renaming: " + ec.message() + "\n", true);
+        }
+      }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(80, 0))) {
+      showRenameModal_ = false;
+    }
+  }
+  ImGui::End();
+}
+
+void App::drawDeleteConfirmModal() {
+  ImGui::SetNextWindowSize(ImVec2(440, 170), ImGuiCond_FirstUseEver);
+  if (ImGui::Begin("Delete Confirmation", &showDeleteConfirmModal_, ImGuiWindowFlags_NoCollapse)) {
+    ImGui::TextWrapped("Are you sure you want to permanently delete:\n'%s'?", targetItemPath_.c_str());
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    if (ImGui::Button("Yes, Delete", ImVec2(110, 0))) {
+      std::error_code ec;
+      std::filesystem::remove_all(targetItemPath_, ec);
+      if (!ec) {
+        terminal_.printOutput("Deleted: " + targetItemPath_ + "\n");
+        showDeleteConfirmModal_ = false;
+      } else {
+        terminal_.printOutput("Error deleting: " + ec.message() + "\n", true);
+      }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(80, 0))) {
+      showDeleteConfirmModal_ = false;
+    }
+  }
+  ImGui::End();
+}
+
 void App::drawCurrentFolder() {
   ImGui::Begin("Current Folder");
 
   namespace fs = std::filesystem;
   std::error_code ec;
-  fs::path currentPath = fs::current_path(ec);
 
-  ImGui::TextWrapped("Path: %s", currentPath.string().c_str());
+  auto responsiveSameLine = [](float nextItemWidth) {
+    if (ImGui::GetContentRegionAvail().x >= nextItemWidth + ImGui::GetStyle().ItemSpacing.x + 4.0f) {
+      ImGui::SameLine();
+    }
+  };
+
+  // 1. Navigation / Address Bar
+  float goBtnWidth = 36.0f;
+  ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - goBtnWidth - ImGui::GetStyle().ItemSpacing.x);
+  bool enterNav = ImGui::InputText("##FolderPathBar", folderPathInputBuf_, sizeof(folderPathInputBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
+  ImGui::SameLine();
+  bool clickGo = ImGui::Button("Go", ImVec2(goBtnWidth, 0));
+
+  if (enterNav || clickGo) {
+    fs::path p(folderPathInputBuf_);
+    if (fs::exists(p, ec) && fs::is_directory(p, ec)) {
+      currentFolder_ = fs::canonical(p, ec);
+      fs::current_path(currentFolder_, ec);
+      std::string s = currentFolder_.string();
+#ifdef _WIN32
+      strncpy_s(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
+#else
+      strncpy(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
+#endif
+      session_.eval("cd('" + s + "');");
+    }
+  }
+
+  // 2. Folder Quick Action Toolbar
+  if (ImGui::Button("Up [..]")) {
+    if (currentFolder_.has_parent_path() && currentFolder_ != currentFolder_.root_path()) {
+      currentFolder_ = currentFolder_.parent_path();
+      fs::current_path(currentFolder_, ec);
+      std::string s = currentFolder_.string();
+#ifdef _WIN32
+      strncpy_s(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
+#else
+      strncpy(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
+#endif
+      session_.eval("cd('" + s + "');");
+    }
+  }
+  responsiveSameLine(70.0f);
+  if (ImGui::Button("Refresh")) {
+    // Re-enumerates below
+  }
+  responsiveSameLine(85.0f);
+  if (ImGui::Button("+ File")) {
+    showNewFileModal_ = true;
+  }
+  responsiveSameLine(95.0f);
+  if (ImGui::Button("+ Folder")) {
+    showNewFolderModal_ = true;
+  }
+
+  // 3. Search Filter Bar
+  ImGui::SetNextItemWidth(-1.0f);
+  ImGui::InputTextWithHint("##FolderFilter", "Search folder...", folderFilterBuf_, sizeof(folderFilterBuf_));
+
   ImGui::Separator();
 
-  for (const auto& entry : fs::directory_iterator(currentPath, ec)) {
-    std::string filename = entry.path().filename().string();
-    bool isDir = entry.is_directory();
+  // 4. File and Directory Listing Table
+  std::string filterStr = folderFilterBuf_;
+  for (auto& c : filterStr) c = static_cast<char>(std::tolower(c));
 
-    std::string label = (isDir ? "[DIR]  " : "       ") + filename;
-    if (ImGui::Selectable(label.c_str())) {
-      if (!isDir && entry.path().extension() == ".m") {
-        editor_.loadFromFile(entry.path().string());
-      }
+  struct FolderItem {
+    std::string name;
+    std::string fullPath;
+    bool isDir = false;
+    size_t size = 0;
+    std::string type;
+    std::string modifiedTime;
+  };
+
+  std::vector<FolderItem> items;
+
+  // Add ".." entry if current folder has parent
+  if (currentFolder_.has_parent_path() && currentFolder_ != currentFolder_.root_path()) {
+    FolderItem up;
+    up.name = "..";
+    up.fullPath = currentFolder_.parent_path().string();
+    up.isDir = true;
+    up.type = "Parent Folder";
+    up.modifiedTime = "-";
+    items.push_back(up);
+  }
+
+  for (const auto& entry : fs::directory_iterator(currentFolder_, fs::directory_options::skip_permission_denied, ec)) {
+    std::string fn = entry.path().filename().string();
+    std::string lowerFn = fn;
+    for (auto& c : lowerFn) c = static_cast<char>(std::tolower(c));
+
+    if (!filterStr.empty() && lowerFn.find(filterStr) == std::string::npos) {
+      continue;
     }
+
+    FolderItem item;
+    item.name = fn;
+    item.fullPath = entry.path().string();
+    item.isDir = entry.is_directory(ec);
+
+    if (item.isDir) {
+      item.type = "Folder";
+      item.size = 0;
+    } else {
+      std::string ext = entry.path().extension().string();
+      for (auto& c : ext) c = static_cast<char>(std::tolower(c));
+      if (ext == ".m") item.type = "MATLAB";
+      else if (ext == ".mat") item.type = "MAT Data";
+      else if (ext == ".txt") item.type = "Text";
+      else if (ext == ".csv") item.type = "CSV Data";
+      else item.type = ext.empty() ? "File" : ext;
+
+      item.size = (size_t)entry.file_size(ec);
+    }
+
+    // Last write time
+    auto ftime = entry.last_write_time(ec);
+    if (!ec) {
+      auto sctp = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+          ftime - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
+      std::time_t tt = std::chrono::system_clock::to_time_t(sctp);
+      std::tm tmBuf;
+#ifdef _WIN32
+      localtime_s(&tmBuf, &tt);
+#else
+      localtime_r(&tt, &tmBuf);
+#endif
+      char timeStr[32];
+      std::strftime(timeStr, sizeof(timeStr), "%Y-%m-%d %H:%M", &tmBuf);
+      item.modifiedTime = timeStr;
+    } else {
+      item.modifiedTime = "-";
+    }
+
+    items.push_back(item);
+  }
+
+  // Sort items: ".." first, then directories, then files alphabetically
+  std::sort(items.begin(), items.end(), [](const FolderItem& a, const FolderItem& b) {
+    if (a.name == "..") return true;
+    if (b.name == "..") return false;
+    if (a.isDir != b.isDir) return a.isDir > b.isDir;
+    return a.name < b.name;
+  });
+
+  ImGuiTableFlags tblFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
+                             ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY;
+
+  if (ImGui::BeginTable("FolderViewTable", 4, tblFlags)) {
+    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 140.0f);
+    ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 65.0f);
+    ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 60.0f);
+    ImGui::TableSetupColumn("Modified", ImGuiTableColumnFlags_WidthFixed, 105.0f);
+    ImGui::TableHeadersRow();
+
+    for (size_t i = 0; i < items.size(); ++i) {
+      const auto& it = items[i];
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+
+      std::string label = (it.isDir ? "[DIR] " : "      ") + it.name;
+      bool isSelected = false;
+
+      std::string rowId = it.name + "##row" + std::to_string(i);
+      if (ImGui::Selectable(label.c_str(), isSelected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick)) {
+        if (ImGui::IsMouseDoubleClicked(0)) {
+          if (it.isDir) {
+            // cd into folder
+            currentFolder_ = fs::canonical(it.fullPath, ec);
+            fs::current_path(currentFolder_, ec);
+            std::string s = currentFolder_.string();
+#ifdef _WIN32
+            strncpy_s(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
+#else
+            strncpy(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
+#endif
+            session_.eval("cd('" + s + "');");
+          } else {
+            // Open file in Editor
+            actionOpenFile(it.fullPath);
+          }
+        }
+      }
+
+      // Context Menu on Right Click
+      std::string popupId = "ItemContext##" + std::to_string(i);
+      if (ImGui::BeginPopupContextItem(popupId.c_str())) {
+        if (it.isDir) {
+          if (ImGui::MenuItem("Open / Enter Folder")) {
+            currentFolder_ = fs::canonical(it.fullPath, ec);
+            fs::current_path(currentFolder_, ec);
+            std::string s = currentFolder_.string();
+#ifdef _WIN32
+            strncpy_s(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
+#else
+            strncpy(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
+#endif
+            session_.eval("cd('" + s + "');");
+          }
+        } else {
+          if (ImGui::MenuItem("Open in Editor")) {
+            actionOpenFile(it.fullPath);
+          }
+          if (it.type == "MATLAB") {
+            if (ImGui::MenuItem("Run Script")) {
+              session_.eval("run('" + it.fullPath + "');");
+            }
+          }
+        }
+        if (it.name != "..") {
+          ImGui::Separator();
+          if (ImGui::MenuItem("Rename...")) {
+            targetItemPath_ = it.fullPath;
+            std::string leaf = fs::path(it.fullPath).filename().string();
+#ifdef _WIN32
+            strncpy_s(renameTargetBuf_, leaf.c_str(), sizeof(renameTargetBuf_) - 1);
+#else
+            strncpy(renameTargetBuf_, leaf.c_str(), sizeof(renameTargetBuf_) - 1);
+#endif
+            showRenameModal_ = true;
+          }
+          if (ImGui::MenuItem("Delete...")) {
+            targetItemPath_ = it.fullPath;
+            showDeleteConfirmModal_ = true;
+          }
+        }
+        ImGui::EndPopup();
+      }
+
+      ImGui::TableNextColumn();
+      if (it.isDir) {
+        ImGui::TextColored(ImVec4(0.3f, 0.75f, 1.0f, 1.0f), "%s", it.type.c_str());
+      } else if (it.type == "MATLAB") {
+        ImGui::TextColored(ImVec4(0.3f, 0.9f, 0.5f, 1.0f), "%s", it.type.c_str());
+      } else {
+        ImGui::TextUnformatted(it.type.c_str());
+      }
+
+      ImGui::TableNextColumn();
+      if (it.isDir) {
+        ImGui::TextDisabled("-");
+      } else {
+        if (it.size < 1024) ImGui::Text("%zu B", it.size);
+        else if (it.size < 1024 * 1024) ImGui::Text("%.1f KB", it.size / 1024.0);
+        else ImGui::Text("%.1f MB", it.size / (1024.0 * 1024.0));
+      }
+
+      ImGui::TableNextColumn();
+      ImGui::TextUnformatted(it.modifiedTime.c_str());
+    }
+
+    ImGui::EndTable();
   }
 
   ImGui::End();

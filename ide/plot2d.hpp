@@ -47,6 +47,7 @@ public:
   bool showGrid = true;
   bool showMinorGrid = true;
   bool showFormatPanel = false;
+  bool holdState = false;
 
   void setDarkMode(bool dark) { isDark_ = dark; }
   void resetView() { needResetView_ = true; }
