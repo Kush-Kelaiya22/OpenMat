@@ -34,19 +34,22 @@ public:
   void copy() { editor_.Copy(); }
   void cut() { editor_.Cut(); }
   void paste() { editor_.Paste(); }
-  void undo() { if (editor_.CanUndo()) editor_.Undo(); }
-  void redo() { if (editor_.CanRedo()) editor_.Redo(); }
+  bool canUndo() const { return hasFileOpen_ && editor_.CanUndo(); }
+  bool canRedo() const { return hasFileOpen_ && editor_.CanRedo(); }
+  void undo();
+  void redo();
+  void updateModifiedStatus();
 
   // Breakpoints (F12)
   void toggleBreakpointAtCursor();
   const std::unordered_set<int>& getBreakpoints() const { return breakpoints_; }
 
   // File loading and saving (Ctrl+S, Ctrl+O)
-  bool saveToFile(const std::string& path = "");
+  bool saveToFile(const std::string& path = "", bool force = false);
   bool loadFromFile(const std::string& path);
   const std::string& getFilePath() const { return filePath_; }
   void setFilePath(const std::string& path) { filePath_ = path; }
-  bool isModified() const { return isModified_; }
+  bool isModified() const { return hasFileOpen_ && (isModified_ || editor_.GetUndoIndex() != savedUndoIndex_); }
   bool isUntitled() const { return filePath_ == "untitled.m" || filePath_.empty(); }
 
   bool showLineNumbers = true;
@@ -66,6 +69,7 @@ private:
   TextEditor editor_;
   bool isDark_ = true;
   bool isModified_ = false;
+  int savedUndoIndex_ = 0;
   bool hasFileOpen_ = false;
   std::string filePath_ = "";
   std::unordered_set<int> breakpoints_;

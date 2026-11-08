@@ -159,6 +159,7 @@ void CodeEditor::clear() {
   filePath_ = "";
   hasFileOpen_ = false;
   isModified_ = false;
+  savedUndoIndex_ = 0;
   breakpoints_.clear();
   editor_.SetBreakpoints(breakpoints_);
 }
@@ -168,8 +169,31 @@ void CodeEditor::newFile(const std::string& path) {
   filePath_ = path.empty() ? "untitled.m" : path;
   hasFileOpen_ = true;
   isModified_ = false;
+  savedUndoIndex_ = 0;
   breakpoints_.clear();
   editor_.SetBreakpoints(breakpoints_);
+}
+
+void CodeEditor::updateModifiedStatus() {
+  if (!hasFileOpen_) {
+    isModified_ = false;
+    return;
+  }
+  isModified_ = (editor_.GetUndoIndex() != savedUndoIndex_);
+}
+
+void CodeEditor::undo() {
+  if (canUndo()) {
+    editor_.Undo();
+    updateModifiedStatus();
+  }
+}
+
+void CodeEditor::redo() {
+  if (canRedo()) {
+    editor_.Redo();
+    updateModifiedStatus();
+  }
 }
 
 void CodeEditor::setDarkMode(bool dark) {
@@ -192,14 +216,21 @@ void CodeEditor::toggleBreakpointAtCursor() {
   editor_.SetBreakpoints(breakpoints_);
 }
 
-bool CodeEditor::saveToFile(const std::string& path) {
+bool CodeEditor::saveToFile(const std::string& path, bool force) {
   std::string target = path.empty() ? filePath_ : path;
   if (target.empty()) target = "untitled.m";
+
+  // Requirement: Save only when there is modification! If no modification and not forced, skip writing to disk.
+  if (path.empty() && !isModified_ && !force && target != "untitled.m") {
+    return true; // Already up-to-date, avoid redundant disk write
+  }
+
   std::ofstream f(target);
   if (!f.is_open()) return false;
   f << editor_.GetText();
   filePath_ = target;
   hasFileOpen_ = true;
+  savedUndoIndex_ = editor_.GetUndoIndex();
   isModified_ = false;
   return true;
 }
@@ -212,6 +243,7 @@ bool CodeEditor::loadFromFile(const std::string& path) {
   editor_.SetText(buf.str());
   filePath_ = path;
   hasFileOpen_ = true;
+  savedUndoIndex_ = editor_.GetUndoIndex();
   isModified_ = false;
   breakpoints_.clear();
   editor_.SetBreakpoints(breakpoints_);
@@ -220,7 +252,7 @@ bool CodeEditor::loadFromFile(const std::string& path) {
 
 void CodeEditor::render(const char* title, bool* p_open) {
   if (hasFileOpen_ && editor_.IsTextChanged()) {
-    isModified_ = true;
+    updateModifiedStatus();
   }
 
   (void)title;
@@ -264,6 +296,24 @@ void CodeEditor::render(const char* title, bool* p_open) {
     responsiveSameLine(85.0f);
     if (ImGui::Button("Save As...")) {
       requestSaveAs = true;
+    }
+    responsiveSameLine(65.0f);
+    if (!canUndo()) ImGui::BeginDisabled();
+    if (ImGui::Button("Undo")) {
+      undo();
+    }
+    if (!canUndo()) ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+      ImGui::SetTooltip("Undo last edit (Ctrl+Z)");
+    }
+    responsiveSameLine(65.0f);
+    if (!canRedo()) ImGui::BeginDisabled();
+    if (ImGui::Button("Redo")) {
+      redo();
+    }
+    if (!canRedo()) ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+      ImGui::SetTooltip("Redo last edit (Ctrl+Y)");
     }
     responsiveSameLine(95.0f);
     if (ImGui::Button("Close (Ctrl+W)")) {

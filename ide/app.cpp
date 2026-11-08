@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "native_dialogs.hpp"
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -146,16 +147,24 @@ void App::processKeyboardShortcuts() {
     actionSaveFile();
   }
 
-  // Ctrl+Shift+S: Save As Script
+  // Ctrl+Shift+S: Save As Script (Native OS Save Dialog)
   if (ctrl && shift && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
-    std::string name = std::filesystem::path(editor_.getFilePath()).filename().string();
-    if (name.empty()) name = "untitled.m";
-#ifdef _WIN32
-    strncpy_s(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
-#else
-    strncpy(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
-#endif
-    showSaveAsModal_ = true;
+    actionSaveAsFile("");
+  }
+
+  // Ctrl+Z: Undo
+  if (ctrl && !shift && ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
+    if (editor_.hasFileOpen() && editor_.canUndo()) {
+      editor_.undo();
+    }
+  }
+
+  // Ctrl+Y or Ctrl+Shift+Z: Redo
+  if ((ctrl && !shift && ImGui::IsKeyPressed(ImGuiKey_Y, false)) ||
+      (ctrl && shift && ImGui::IsKeyPressed(ImGuiKey_Z, false))) {
+    if (editor_.hasFileOpen() && editor_.canRedo()) {
+      editor_.redo();
+    }
   }
 
   // Ctrl+W: Close File
@@ -425,18 +434,14 @@ void App::drawToolstrip() {
       if (ImGui::MenuItem("Open File...", "Ctrl+O")) {
         actionOpenFile();
       }
+      if (ImGui::MenuItem("Open Folder...")) {
+        actionOpenFolder();
+      }
       if (ImGui::MenuItem("Save", "Ctrl+S", false, editor_.hasFileOpen())) {
         actionSaveFile();
       }
       if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S", false, editor_.hasFileOpen())) {
-        std::string name = std::filesystem::path(editor_.getFilePath()).filename().string();
-        if (name.empty()) name = "untitled.m";
-#ifdef _WIN32
-        strncpy_s(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
-#else
-        strncpy(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
-#endif
-        showSaveAsModal_ = true;
+        actionSaveAsFile("");
       }
       if (ImGui::MenuItem("Close File", "Ctrl+W", false, editor_.hasFileOpen())) {
         actionCloseFile();
@@ -449,6 +454,26 @@ void App::drawToolstrip() {
     }
 
     if (ImGui::BeginMenu("EDIT")) {
+      if (ImGui::MenuItem("Undo", "Ctrl+Z", false, editor_.hasFileOpen() && editor_.canUndo())) {
+        editor_.undo();
+      }
+      if (ImGui::MenuItem("Redo", "Ctrl+Y", false, editor_.hasFileOpen() && editor_.canRedo())) {
+        editor_.redo();
+      }
+      ImGui::Separator();
+      if (ImGui::MenuItem("Cut", "Ctrl+X", false, editor_.hasFileOpen() && editor_.hasSelection())) {
+        editor_.cut();
+      }
+      if (ImGui::MenuItem("Copy", "Ctrl+C", false, editor_.hasFileOpen() && editor_.hasSelection())) {
+        editor_.copy();
+      }
+      if (ImGui::MenuItem("Paste", "Ctrl+V", false, editor_.hasFileOpen())) {
+        editor_.paste();
+      }
+      if (ImGui::MenuItem("Select All", "Ctrl+A", false, editor_.hasFileOpen())) {
+        editor_.selectAll();
+      }
+      ImGui::Separator();
       if (ImGui::MenuItem("Clear Command Window", "Ctrl+L")) {
         terminal_.clear();
       }
@@ -589,6 +614,29 @@ void App::drawWorkspace() {
   ImGui::End();
 }
 
+void App::changeCurrentFolder(const std::filesystem::path& newPath) {
+  std::error_code ec;
+  if (std::filesystem::exists(newPath, ec) && std::filesystem::is_directory(newPath, ec)) {
+    currentFolder_ = std::filesystem::canonical(newPath, ec);
+    std::filesystem::current_path(currentFolder_, ec);
+    std::string s = currentFolder_.string();
+#ifdef _WIN32
+    strncpy_s(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
+#else
+    strncpy(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
+#endif
+    session_.eval("cd('" + s + "');");
+    terminal_.printOutput("Current folder changed to: " + s + "\n");
+  }
+}
+
+void App::actionOpenFolder() {
+  std::string chosen = openNativeFolderDialog("Select Working Folder", currentFolder_.string());
+  if (!chosen.empty()) {
+    changeCurrentFolder(chosen);
+  }
+}
+
 void App::actionNewFile() {
   if (editor_.isModified()) {
     pendingAction_ = PendingAction::NewFile;
@@ -601,8 +649,11 @@ void App::actionNewFile() {
 
 void App::actionOpenFile(const std::string& path) {
   if (path.empty()) {
-    openFileSelectedPath_ = "";
-    showOpenFileModal_ = true;
+    std::string chosen = openNativeFileDialog("Open MATLAB File", currentFolder_.string());
+    if (chosen.empty()) {
+      return; // Cancelled
+    }
+    actionOpenFile(chosen);
     return;
   }
   if (editor_.isModified()) {
@@ -619,26 +670,40 @@ void App::actionOpenFile(const std::string& path) {
 }
 
 void App::actionSaveFile() {
+  if (!editor_.hasFileOpen()) return;
+
   if (editor_.isUntitled()) {
-    std::string name = std::filesystem::path(editor_.getFilePath()).filename().string();
-    if (name.empty()) name = "untitled.m";
-#ifdef _WIN32
-    strncpy_s(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
-#else
-    strncpy(saveAsFilenameBuf_, name.c_str(), sizeof(saveAsFilenameBuf_) - 1);
-#endif
-    showSaveAsModal_ = true;
-  } else {
-    if (editor_.saveToFile()) {
-      terminal_.printOutput("Saved: " + editor_.getFilePath() + "\n");
-    } else {
-      terminal_.printOutput("Error: Could not save file '" + editor_.getFilePath() + "'.\n", true);
+    std::string initialName = std::filesystem::path(editor_.getFilePath()).filename().string();
+    if (initialName.empty() || initialName == "untitled.m") initialName = "untitled.m";
+    std::string chosen = saveNativeFileDialog("Save Script As", currentFolder_.string(), initialName);
+    if (!chosen.empty()) {
+      actionSaveAsFile(chosen);
     }
+    return;
+  }
+
+  // Requirement: Save only when there is modification! If no modification, then no need to save.
+  if (!editor_.isModified()) {
+    terminal_.printOutput("File is unmodified: " + editor_.getFilePath() + " (no save needed).\n");
+    return;
+  }
+
+  if (editor_.saveToFile()) {
+    terminal_.printOutput("Saved: " + editor_.getFilePath() + "\n");
+  } else {
+    terminal_.printOutput("Error: Could not save file '" + editor_.getFilePath() + "'.\n", true);
   }
 }
 
 void App::actionSaveAsFile(const std::string& path) {
-  if (path.empty()) return;
+  if (path.empty()) {
+    std::string initialName = std::filesystem::path(editor_.getFilePath()).filename().string();
+    if (initialName.empty()) initialName = "untitled.m";
+    std::string chosen = saveNativeFileDialog("Save Script As", currentFolder_.string(), initialName);
+    if (chosen.empty()) return; // Cancelled
+    actionSaveAsFile(chosen);
+    return;
+  }
   std::filesystem::path p(path);
   if (!p.is_absolute()) {
     p = currentFolder_ / p;
@@ -646,7 +711,7 @@ void App::actionSaveAsFile(const std::string& path) {
   if (p.extension() != ".m") {
     p += ".m";
   }
-  if (editor_.saveToFile(p.string())) {
+  if (editor_.saveToFile(p.string(), true)) {
     terminal_.printOutput("Saved as: " + p.string() + "\n");
     showSaveAsModal_ = false;
   } else {
@@ -820,7 +885,10 @@ void App::drawCloseConfirmModal() {
     if (ImGui::Button("Save and Continue", ImVec2(140, 0))) {
       if (editor_.isUntitled()) {
         showCloseConfirmModal_ = false;
-        showSaveAsModal_ = true;
+        actionSaveFile();
+        if (!editor_.isUntitled()) {
+          executePendingAction();
+        }
       } else {
         editor_.saveToFile();
         executePendingAction();
@@ -985,38 +1053,29 @@ void App::drawCurrentFolder() {
 
   // 1. Navigation / Address Bar
   float goBtnWidth = 36.0f;
-  ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - goBtnWidth - ImGui::GetStyle().ItemSpacing.x);
+  float browseBtnWidth = 68.0f;
+  ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - goBtnWidth - browseBtnWidth - ImGui::GetStyle().ItemSpacing.x * 2.0f);
   bool enterNav = ImGui::InputText("##FolderPathBar", folderPathInputBuf_, sizeof(folderPathInputBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
   ImGui::SameLine();
   bool clickGo = ImGui::Button("Go", ImVec2(goBtnWidth, 0));
+  ImGui::SameLine();
+  bool clickBrowse = ImGui::Button("Browse...", ImVec2(browseBtnWidth, 0));
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Open native OS folder picker");
+  }
 
   if (enterNav || clickGo) {
     fs::path p(folderPathInputBuf_);
-    if (fs::exists(p, ec) && fs::is_directory(p, ec)) {
-      currentFolder_ = fs::canonical(p, ec);
-      fs::current_path(currentFolder_, ec);
-      std::string s = currentFolder_.string();
-#ifdef _WIN32
-      strncpy_s(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
-#else
-      strncpy(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
-#endif
-      session_.eval("cd('" + s + "');");
-    }
+    changeCurrentFolder(p);
+  }
+  if (clickBrowse) {
+    actionOpenFolder();
   }
 
   // 2. Folder Quick Action Toolbar
   if (ImGui::Button("Up [..]")) {
     if (currentFolder_.has_parent_path() && currentFolder_ != currentFolder_.root_path()) {
-      currentFolder_ = currentFolder_.parent_path();
-      fs::current_path(currentFolder_, ec);
-      std::string s = currentFolder_.string();
-#ifdef _WIN32
-      strncpy_s(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
-#else
-      strncpy(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
-#endif
-      session_.eval("cd('" + s + "');");
+      changeCurrentFolder(currentFolder_.parent_path());
     }
   }
   responsiveSameLine(70.0f);
@@ -1145,16 +1204,7 @@ void App::drawCurrentFolder() {
       if (ImGui::Selectable(label.c_str(), isSelected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick)) {
         if (it.isDir) {
           if (ImGui::IsMouseDoubleClicked(0)) {
-            // cd into folder
-            currentFolder_ = fs::canonical(it.fullPath, ec);
-            fs::current_path(currentFolder_, ec);
-            std::string s = currentFolder_.string();
-#ifdef _WIN32
-            strncpy_s(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
-#else
-            strncpy(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
-#endif
-            session_.eval("cd('" + s + "');");
+            changeCurrentFolder(it.fullPath);
           }
         } else {
           // Load file into Editor when clicked

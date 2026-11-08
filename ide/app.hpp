@@ -30,12 +30,14 @@ private:
   void drawHelpModal();
   void processKeyboardShortcuts();
 
-  // File Operations & Modals
+  // File & Folder Operations
   void actionNewFile();
   void actionOpenFile(const std::string& path = "");
+  void actionOpenFolder();
   void actionSaveFile();
-  void actionSaveAsFile(const std::string& path);
+  void actionSaveAsFile(const std::string& path = "");
   void actionCloseFile();
+  void changeCurrentFolder(const std::filesystem::path& newPath);
 
   void drawOpenFileModal();
   void drawSaveAsModal();

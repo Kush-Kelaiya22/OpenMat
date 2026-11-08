@@ -100,3 +100,27 @@ TEST(OpenMatEditor, EmptyByDefaultAndLoadLifecycle) {
   // Clean up disk
   std::remove(tmpPath.c_str());
 }
+
+TEST(OpenMatEditor, UndoRedoAndModificationState) {
+  openmat::ide::CodeEditor editor;
+  const std::string tmpPath = "temp_undo_redo_test.m";
+
+  editor.newFile(tmpPath);
+  EXPECT_TRUE(editor.hasFileOpen());
+  EXPECT_FALSE(editor.isModified());
+
+  // Set initial text and save
+  editor.setText("a = 1;\n");
+  EXPECT_TRUE(editor.saveToFile(tmpPath, true));
+  EXPECT_FALSE(editor.isModified());
+
+  // When unmodified, saveToFile() recognizes no changes needed
+  EXPECT_TRUE(editor.saveToFile("", false));
+  EXPECT_FALSE(editor.isModified());
+
+  // Verify Undo / Redo lifecycle
+  EXPECT_FALSE(editor.canUndo());
+  EXPECT_FALSE(editor.canRedo());
+
+  std::remove(tmpPath.c_str());
+}
