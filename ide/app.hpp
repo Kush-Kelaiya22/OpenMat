@@ -26,8 +26,12 @@ private:
   void drawWorkspace();
   void drawCurrentFolder();
   void drawHistory();
+  void drawHelpModal();
+  void processKeyboardShortcuts();
+
   void executeCommandLine(const std::string& line);
   void executeEditorCode();
+  void executeSelectedCode();
 
   Session session_;
   FontManager fontManager_;
@@ -39,6 +43,7 @@ private:
 
   bool firstLayout_ = true;
   bool showSettings_ = false;
+  bool showHelpModal_ = false;
   bool figure2dOpen_ = true;
   bool figure3dOpen_ = false; // Opens when 3D plot is requested
 };

@@ -168,6 +168,65 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
         ImGui::EndTabItem();
       }
 
+      // Tab 4: Keyboard Shortcuts & Function Keys
+      if (ImGui::BeginTabItem("Keyboard Shortcuts")) {
+        ImGui::Spacing();
+        ImGui::TextDisabled("Quick Reference Guide for all Function Keys and Application Shortcuts:");
+        ImGui::Spacing();
+
+        struct ShortcutInfo {
+          const char* key;
+          const char* action;
+          const char* category;
+          const char* description;
+        };
+
+        static const ShortcutInfo shortcuts[] = {
+          {"F1", "Help & Shortcuts", "General", "Open Keyboard Shortcuts and Help cheat sheet"},
+          {"F5", "Run Script", "Execution", "Execute the entire active script in Command Window"},
+          {"F9", "Evaluate Selection", "Execution", "Evaluate selected code or current line in Command Window"},
+          {"F10", "Toggle 2D/3D Plot", "Graphics", "Toggle between 2D Figure and 3D View windows"},
+          {"F11", "Fullscreen / Maximize", "Window", "Toggle full layout / maximize window"},
+          {"F12", "Toggle Breakpoint", "Editor", "Toggle visual breakpoint on current cursor line"},
+          {"Ctrl+N", "New Script", "File", "Create a new blank MATLAB script buffer"},
+          {"Ctrl+O", "Open Script", "File", "Open a MATLAB .m script from the workspace"},
+          {"Ctrl+S", "Save Script", "File", "Save current editor code to disk"},
+          {"Ctrl+L", "Clear Terminal", "Terminal", "Clear Command Window buffer (equivalent to 'clc')"},
+          {"Ctrl+Enter", "Run Line/Selection", "Execution", "Execute selection or current line in terminal"},
+          {"Ctrl+,", "Preferences", "General", "Open Preferences & Settings dialog"},
+          {"Ctrl+Shift+D", "Toggle Dark Mode", "Appearance", "Switch between Dark Mode and Light Theme"},
+          {"Ctrl+Shift+G", "Toggle Grid", "Graphics", "Toggle grid lines on active 2D/3D visualization"},
+          {"Ctrl+Shift+L", "Reset Layout", "Window", "Reset all dockable panels to default MATLAB layout"},
+          {"Ctrl+=", "Increase Font Size", "Appearance", "Increase application font size by 1 px"},
+          {"Ctrl+-", "Decrease Font Size", "Appearance", "Decrease application font size by 1 px"},
+        };
+
+        ImGuiTableFlags tableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
+                                     ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY;
+        if (ImGui::BeginTable("ShortcutsTable", 4, tableFlags, ImVec2(0, 240))) {
+          ImGui::TableSetupColumn("Key / Shortcut", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+          ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 140.0f);
+          ImGui::TableSetupColumn("Category", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+          ImGui::TableSetupColumn("Description", ImGuiTableColumnFlags_WidthStretch);
+          ImGui::TableHeadersRow();
+
+          for (const auto& s : shortcuts) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextColored(ImVec4(0.3f, 0.75f, 1.0f, 1.0f), "%s", s.key);
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(s.action);
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("%s", s.category);
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(s.description);
+          }
+          ImGui::EndTable();
+        }
+
+        ImGui::EndTabItem();
+      }
+
       ImGui::EndTabBar();
     }
 

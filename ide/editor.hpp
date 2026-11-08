@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <unordered_set>
 #include "TextEditor.h"
 
 namespace openmat::ide {
@@ -17,13 +18,42 @@ public:
   void setDarkMode(bool dark);
   void setShowLineNumbers(bool show);
 
+  // Selection & text inspection for function keys (F9, etc.)
+  bool hasSelection() const { return editor_.HasSelection(); }
+  std::string getSelectedText() const { return editor_.GetSelectedText(); }
+  std::string getCurrentLineText() const { return editor_.GetCurrentLineText(); }
+  int getCursorLine() const { return editor_.GetCursorPosition().mLine + 1; }
+  int getCursorColumn() const { return editor_.GetCursorPosition().mColumn + 1; }
+
+  // Standard editor action shortcuts
+  void selectAll() { editor_.SelectAll(); }
+  void copy() { editor_.Copy(); }
+  void cut() { editor_.Cut(); }
+  void paste() { editor_.Paste(); }
+  void undo() { if (editor_.CanUndo()) editor_.Undo(); }
+  void redo() { if (editor_.CanRedo()) editor_.Redo(); }
+
+  // Breakpoints (F12)
+  void toggleBreakpointAtCursor();
+  const std::unordered_set<int>& getBreakpoints() const { return breakpoints_; }
+
+  // File loading and saving (Ctrl+S, Ctrl+O)
+  bool saveToFile(const std::string& path = "");
+  bool loadFromFile(const std::string& path);
+  const std::string& getFilePath() const { return filePath_; }
+  void setFilePath(const std::string& path) { filePath_ = path; }
+  bool isModified() const { return isModified_; }
+
   bool showLineNumbers = true;
   bool highlightCurrentLine = true;
   int tabWidth = 4;
 
 private:
   TextEditor editor_;
-  bool isDark_ = false;
+  bool isDark_ = true;
+  bool isModified_ = false;
+  std::string filePath_ = "untitled.m";
+  std::unordered_set<int> breakpoints_;
 };
 
 } // namespace openmat::ide

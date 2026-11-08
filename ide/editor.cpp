@@ -1,5 +1,6 @@
 #include "editor.hpp"
-#include <unordered_set>
+#include <fstream>
+#include <sstream>
 
 namespace openmat::ide {
 
@@ -34,7 +35,7 @@ TextEditor::Palette createMatlabDarkPalette() {
 TextEditor::Palette createMatlabLightPalette() {
   TextEditor::Palette p;
   p[(size_t)TextEditor::PaletteIndex::Default]                 = 0xFF1A1A1A; // Dark charcoal text
-  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = 0xFFB00000; // MATLAB dark blue/red (#0000B0)
+  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = 0xFFB00000; // MATLAB dark blue/red
   p[(size_t)TextEditor::PaletteIndex::Number]                  = 0xFF006600; // Deep green
   p[(size_t)TextEditor::PaletteIndex::String]                  = 0xFF8820A0; // Purple/magenta string
   p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = 0xFF8820A0;
@@ -97,14 +98,12 @@ TextEditor::LanguageDefinition createMatlabDefinition() {
     lang.mIdentifiers.insert(std::make_pair(std::string(b), id));
   }
 
-  // Token Regexes in priority order:
-  // 1. Strings (single quotes and double quotes)
+  // Token Regexes
   lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
       "\"(\\\\.|[^\"])*\"", TextEditor::PaletteIndex::String));
   lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
       "'(\\\\.|[^'])*'", TextEditor::PaletteIndex::String));
 
-  // 2. Numbers (Hex, Floats with exponent, Integers)
   lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
       "0[xX][0-9a-fA-F]+", TextEditor::PaletteIndex::Number));
   lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
@@ -112,11 +111,9 @@ TextEditor::LanguageDefinition createMatlabDefinition() {
   lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
       "[+-]?[0-9]+", TextEditor::PaletteIndex::Number));
 
-  // 3. Identifiers
   lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
       "[a-zA-Z_][a-zA-Z0-9_]*", TextEditor::PaletteIndex::Identifier));
 
-  // 4. Punctuation & Operators
   lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
       "[\\[\\]\\{\\}\\!\\%\\^\\&\\*\\(\\)\\-\\+\\=\\~\\|\\<\\>\\?\\/\\;\\,\\.\\:\\'\\@]", TextEditor::PaletteIndex::Punctuation));
 
@@ -137,12 +134,15 @@ CodeEditor::CodeEditor() {
   editor_.SetLanguageDefinition(createMatlabDefinition());
   editor_.SetPalette(createMatlabDarkPalette());
   editor_.SetShowWhitespaces(false);
-  editor_.SetText(""); // Start completely clean without demo code
+  editor_.SetText("");
   isDark_ = true;
+  isModified_ = false;
+  filePath_ = "untitled.m";
 }
 
 void CodeEditor::setText(const std::string& text) {
   editor_.SetText(text);
+  isModified_ = false;
 }
 
 std::string CodeEditor::getText() const {
@@ -151,6 +151,10 @@ std::string CodeEditor::getText() const {
 
 void CodeEditor::clear() {
   editor_.SetText("");
+  filePath_ = "untitled.m";
+  isModified_ = false;
+  breakpoints_.clear();
+  editor_.SetBreakpoints(breakpoints_);
 }
 
 void CodeEditor::setDarkMode(bool dark) {
@@ -162,24 +166,74 @@ void CodeEditor::setShowLineNumbers(bool show) {
   showLineNumbers = show;
 }
 
-void CodeEditor::render(const char* title, bool* p_open) {
-  ImGui::Begin(title, p_open);
+void CodeEditor::toggleBreakpointAtCursor() {
+  int line = getCursorLine();
+  if (breakpoints_.count(line)) {
+    breakpoints_.erase(line);
+  } else {
+    breakpoints_.insert(line);
+  }
+  editor_.SetBreakpoints(breakpoints_);
+}
 
-  // Status and quick action toolbar
+bool CodeEditor::saveToFile(const std::string& path) {
+  std::string target = path.empty() ? filePath_ : path;
+  if (target.empty()) target = "script.m";
+  std::ofstream f(target);
+  if (!f.is_open()) return false;
+  f << editor_.GetText();
+  filePath_ = target;
+  isModified_ = false;
+  return true;
+}
+
+bool CodeEditor::loadFromFile(const std::string& path) {
+  std::ifstream f(path);
+  if (!f.is_open()) return false;
+  std::stringstream buf;
+  buf << f.rdbuf();
+  editor_.SetText(buf.str());
+  filePath_ = path;
+  isModified_ = false;
+  breakpoints_.clear();
+  editor_.SetBreakpoints(breakpoints_);
+  return true;
+}
+
+void CodeEditor::render(const char* title, bool* p_open) {
+  if (editor_.IsTextChanged()) {
+    isModified_ = true;
+  }
+
+  std::string windowTitle = std::string(title) + ": " + filePath_ + (isModified_ ? " *" : "");
+  ImGui::Begin(windowTitle.c_str(), p_open);
+
+  // Status and quick action toolbar with shortcut labels
   if (ImGui::Button("Run (F5)")) {
-    // caller handles F5 or execution
+    // caller handles F5
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Eval Sel (F9)")) {
+    // caller handles F9
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Toggle Breakpoint (F12)")) {
+    toggleBreakpointAtCursor();
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Save (Ctrl+S)")) {
+    saveToFile();
   }
   ImGui::SameLine();
   if (ImGui::Button("Clear")) {
     clear();
   }
   ImGui::SameLine();
-  auto cpos = editor_.GetCursorPosition();
-  ImGui::TextDisabled("| Ln %d, Col %d | %d lines", cpos.mLine + 1, cpos.mColumn + 1, editor_.GetTotalLines());
+  ImGui::TextDisabled("| Ln %d, Col %d | %d lines", getCursorLine(), getCursorColumn(), editor_.GetTotalLines());
 
   ImGui::Separator();
 
-  // Render real-time syntax-highlighted editor directly as user types!
+  // Render real-time syntax-highlighted editor
   editor_.Render("CodeEditorArea");
 
   ImGui::End();
