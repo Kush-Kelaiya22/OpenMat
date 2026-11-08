@@ -5,6 +5,58 @@ namespace openmat::ide {
 
 namespace {
 
+TextEditor::Palette createMatlabDarkPalette() {
+  TextEditor::Palette p;
+  p[(size_t)TextEditor::PaletteIndex::Default]                 = 0xFFE0E0E0; // Bright crisp text (#E0E0E0)
+  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = 0xFFD69C56; // MATLAB Blue (#569CD6)
+  p[(size_t)TextEditor::PaletteIndex::Number]                  = 0xFFB5CEA8; // Sage Green (#B5CEA8)
+  p[(size_t)TextEditor::PaletteIndex::String]                  = 0xFFCE9178; // Warm Amber Coral (#CE9178)
+  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = 0xFFD7BA7D; // Golden Amber (#D7BA7D)
+  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = 0xFFD4D4D4; // Clean silver gray (#D4D4D4)
+  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = 0xFF9CDCFE; // Light blue
+  p[(size_t)TextEditor::PaletteIndex::Identifier]              = 0xFFE0E0E0; // Variable names
+  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = 0xFF4EC9B0; // Built-in functions Cyan/Teal (#4EC9B0)
+  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = 0xFFC586C0; // Magenta / Purple
+  p[(size_t)TextEditor::PaletteIndex::Comment]                 = 0xFF6A9955; // Vibrant Forest Green (#6A9955)
+  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = 0xFF6A9955; // Vibrant Forest Green (#6A9955)
+  p[(size_t)TextEditor::PaletteIndex::Background]              = 0xFF1E1E1E; // Match IDE dark (#1E1E1E)
+  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = 0xFFFFFFFF; // Pure white cursor
+  p[(size_t)TextEditor::PaletteIndex::Selection]               = 0x60264F78; // Translucent VS Blue selection
+  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = 0x800020FF; // Red error highlight
+  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = 0x80F08000; // Orange breakpoint
+  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = 0xFF858585; // Clean gray line numbers
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = 0x20FFFFFF; // Subtle line highlight
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = 0x10FFFFFF;
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = 0x30FFFFFF;
+  return p;
+}
+
+TextEditor::Palette createMatlabLightPalette() {
+  TextEditor::Palette p;
+  p[(size_t)TextEditor::PaletteIndex::Default]                 = 0xFF1A1A1A; // Dark charcoal text
+  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = 0xFFB00000; // MATLAB dark blue/red (#0000B0)
+  p[(size_t)TextEditor::PaletteIndex::Number]                  = 0xFF006600; // Deep green
+  p[(size_t)TextEditor::PaletteIndex::String]                  = 0xFF8820A0; // Purple/magenta string
+  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = 0xFF8820A0;
+  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = 0xFF222222;
+  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = 0xFF005080;
+  p[(size_t)TextEditor::PaletteIndex::Identifier]              = 0xFF1A1A1A;
+  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = 0xFF0050A0; // Blue builtins
+  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = 0xFFA02080;
+  p[(size_t)TextEditor::PaletteIndex::Comment]                 = 0xFF227722; // Green comment
+  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = 0xFF227722;
+  p[(size_t)TextEditor::PaletteIndex::Background]              = 0xFFFCFCFC; // Clean white
+  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = 0xFF000000;
+  p[(size_t)TextEditor::PaletteIndex::Selection]               = 0x60A0C0E0;
+  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = 0x800000FF;
+  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = 0x80F08000;
+  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = 0xFF888888;
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = 0x10000000;
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = 0x08000000;
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = 0x20000000;
+  return p;
+}
+
 TextEditor::LanguageDefinition createMatlabDefinition() {
   TextEditor::LanguageDefinition lang;
 
@@ -12,24 +64,61 @@ TextEditor::LanguageDefinition createMatlabDefinition() {
       "function", "end", "if", "else", "elseif", "for", "while",
       "break", "continue", "return", "switch", "case", "otherwise",
       "try", "catch", "global", "persistent", "classdef", "properties",
-      "methods", "events"};
+      "methods", "events", "arguments", "spmd", "parfor"};
 
   for (auto& k : keywords) {
     lang.mKeywords.insert(k);
   }
 
   static const char* const builtins[] = {
-      "sin", "cos", "tan", "asin", "acos", "atan", "exp", "log", "sqrt",
-      "abs", "plot", "plot3", "surf", "mesh", "peaks", "zeros", "ones", "eye",
-      "rand", "randn", "linspace", "inv", "det", "rank", "sum", "mean",
-      "min", "max", "norm", "dot", "cross", "rot2d", "rotx", "roty", "rotz",
-      "disp", "whos", "clear", "clc", "format", "help", "gpuArray", "gather", "gpuDevice"};
+      // Trigonometric & Elementary Math
+      "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh",
+      "exp", "log", "log2", "log10", "sqrt", "abs", "round", "floor", "ceil", "mod", "rem",
+      // Linear Algebra
+      "inv", "det", "rank", "eig", "svd", "lu", "qr", "chol", "norm", "dot", "cross",
+      "rot2d", "rotx", "roty", "rotz",
+      // Constructors & Generators
+      "zeros", "ones", "eye", "rand", "randn", "linspace", "logspace", "colon",
+      "reshape", "repmat", "diag", "size", "length", "numel", "ndims",
+      // Statistics
+      "sum", "mean", "median", "std", "var", "min", "max", "all", "any", "find", "sort",
+      // Plotting & Graphics
+      "plot", "plot3", "surf", "mesh", "peaks", "hold", "grid", "xlabel", "ylabel", "zlabel",
+      "title", "legend", "xlim", "ylim", "zlim", "colormap", "colorbar", "figure", "clf", "close",
+      // System & Hardware
+      "disp", "whos", "who", "clear", "clc", "format", "help",
+      "gpuArray", "gather", "gpuDevice", "tic", "toc", "load", "save",
+      // Constants
+      "pi", "eps", "Inf", "NaN", "i", "j", "true", "false", "ans"};
 
   for (auto& b : builtins) {
     TextEditor::Identifier id;
-    id.mDeclaration = "Builtin function";
+    id.mDeclaration = "Built-in MATLAB function";
     lang.mIdentifiers.insert(std::make_pair(std::string(b), id));
   }
+
+  // Token Regexes in priority order:
+  // 1. Strings (single quotes and double quotes)
+  lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
+      "\"(\\\\.|[^\"])*\"", TextEditor::PaletteIndex::String));
+  lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
+      "'(\\\\.|[^'])*'", TextEditor::PaletteIndex::String));
+
+  // 2. Numbers (Hex, Floats with exponent, Integers)
+  lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
+      "0[xX][0-9a-fA-F]+", TextEditor::PaletteIndex::Number));
+  lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
+      "[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?", TextEditor::PaletteIndex::Number));
+  lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
+      "[+-]?[0-9]+", TextEditor::PaletteIndex::Number));
+
+  // 3. Identifiers
+  lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
+      "[a-zA-Z_][a-zA-Z0-9_]*", TextEditor::PaletteIndex::Identifier));
+
+  // 4. Punctuation & Operators
+  lang.mTokenRegexStrings.push_back(std::make_pair<std::string, TextEditor::PaletteIndex>(
+      "[\\[\\]\\{\\}\\!\\%\\^\\&\\*\\(\\)\\-\\+\\=\\~\\|\\<\\>\\?\\/\\;\\,\\.\\:\\'\\@]", TextEditor::PaletteIndex::Punctuation));
 
   lang.mSingleLineComment = "%";
   lang.mCommentStart = "%{";
@@ -46,9 +135,10 @@ TextEditor::LanguageDefinition createMatlabDefinition() {
 
 CodeEditor::CodeEditor() {
   editor_.SetLanguageDefinition(createMatlabDefinition());
-  editor_.SetPalette(TextEditor::GetLightPalette());
+  editor_.SetPalette(createMatlabDarkPalette());
   editor_.SetShowWhitespaces(false);
   editor_.SetText(""); // Start completely clean without demo code
+  isDark_ = true;
 }
 
 void CodeEditor::setText(const std::string& text) {
@@ -65,7 +155,7 @@ void CodeEditor::clear() {
 
 void CodeEditor::setDarkMode(bool dark) {
   isDark_ = dark;
-  editor_.SetPalette(dark ? TextEditor::GetDarkPalette() : TextEditor::GetLightPalette());
+  editor_.SetPalette(dark ? createMatlabDarkPalette() : createMatlabLightPalette());
 }
 
 void CodeEditor::setShowLineNumbers(bool show) {

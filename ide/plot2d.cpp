@@ -1,28 +1,33 @@
 #include "plot2d.hpp"
 #include <cmath>
 #include <algorithm>
-#include <iomanip>
 #include <sstream>
+#include <iomanip>
 
 namespace openmat::ide {
 
 namespace {
 
-// Standard MATLAB 7-color cycle
-const ImVec4 MATLAB_COLORS[] = {
-    ImVec4(0.000f, 0.447f, 0.741f, 1.0f), // Blue
-    ImVec4(0.850f, 0.325f, 0.098f, 1.0f), // Orange
-    ImVec4(0.929f, 0.694f, 0.125f, 1.0f), // Yellow
-    ImVec4(0.494f, 0.184f, 0.556f, 1.0f), // Purple
-    ImVec4(0.466f, 0.674f, 0.188f, 1.0f), // Green
-    ImVec4(0.301f, 0.745f, 0.933f, 1.0f), // Cyan
-    ImVec4(0.635f, 0.078f, 0.184f, 1.0f)  // Dark Red
+const ImVec4 MATLAB_COLORS[7] = {
+    ImVec4(0.000f, 0.447f, 0.741f, 1.0f), // MATLAB Blue
+    ImVec4(0.850f, 0.325f, 0.098f, 1.0f), // MATLAB Red-Orange
+    ImVec4(0.929f, 0.694f, 0.125f, 1.0f), // MATLAB Golden Yellow
+    ImVec4(0.494f, 0.184f, 0.556f, 1.0f), // MATLAB Purple
+    ImVec4(0.466f, 0.674f, 0.188f, 1.0f), // MATLAB Green
+    ImVec4(0.301f, 0.745f, 0.933f, 1.0f), // MATLAB Cyan
+    ImVec4(0.635f, 0.078f, 0.184f, 1.0f)  // MATLAB Dark Red
 };
 
 } // namespace
 
 Plot2D::Plot2D() {
-  clear();
+  // Ensure default ImPlot input map enables LMB click-and-hold drag pan and mouse wheel zoom
+  ImPlotInputMap& map = ImPlot::GetInputMap();
+  map.Pan = ImGuiMouseButton_Left;
+  map.Fit = ImGuiMouseButton_Left;
+  map.Select = ImGuiMouseButton_Right;
+  map.ZoomMod = ImGuiMod_None;
+  map.ZoomRate = 0.15f;
 }
 
 void Plot2D::clear() {
@@ -34,30 +39,18 @@ void Plot2D::clear() {
 
 void Plot2D::addSeries(const std::string& name, const std::vector<double>& x, const std::vector<double>& y,
                        float thickness) {
-  if (x.empty() || x.size() != y.size()) return;
-
-  for (auto& s : seriesList_) {
-    if (s.name == name) {
-      s.x = x;
-      s.y = y;
-      s.thickness = thickness > 0.0f ? thickness : defaultThickness;
-      recomputeIntersections();
-      return;
-    }
-  }
-
   Series2D s;
   s.name = name;
   s.x = x;
   s.y = y;
   s.thickness = thickness > 0.0f ? thickness : defaultThickness;
 
-  // Assign distinct MATLAB color
-  size_t colIdx = seriesList_.size() % 7;
-  s.color = MATLAB_COLORS[colIdx];
+  size_t colorIdx = seriesList_.size() % 7;
+  s.color = MATLAB_COLORS[colorIdx];
 
   seriesList_.push_back(s);
   recomputeIntersections();
+  needResetView_ = true;
 }
 
 void Plot2D::recomputeIntersections() {
@@ -72,28 +65,27 @@ void Plot2D::recomputeIntersections() {
 }
 
 void Plot2D::findIntersections(const Series2D& s1, const Series2D& s2) {
-  for (size_t i = 0; i + 1 < s1.x.size(); ++i) {
+  size_t n1 = std::min(s1.x.size(), s1.y.size());
+  size_t n2 = std::min(s2.x.size(), s2.y.size());
+  if (n1 < 2 || n2 < 2) return;
+
+  for (size_t i = 0; i + 1 < n1; ++i) {
     double x1 = s1.x[i], y1 = s1.y[i];
     double x2 = s1.x[i + 1], y2 = s1.y[i + 1];
 
-    for (size_t j = 0; j + 1 < s2.x.size(); ++j) {
+    for (size_t j = 0; j + 1 < n2; ++j) {
       double x3 = s2.x[j], y3 = s2.y[j];
       double x4 = s2.x[j + 1], y4 = s2.y[j + 1];
 
-      if (std::max(x1, x2) < std::min(x3, x4) || std::min(x1, x2) > std::max(x3, x4) ||
-          std::max(y1, y2) < std::min(y3, y4) || std::min(y1, y2) > std::max(y3, y4)) {
-        continue;
-      }
-
-      double denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+      double denom = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1);
       if (std::abs(denom) < 1e-12) continue;
 
-      double t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
-      double u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+      double ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom;
+      double ub = ((x2 - x1) * (y1 - y3) - (y2 - y1) * (x1 - x3)) / denom;
 
-      if (t >= 0.0 && t <= 1.0 && u >= 0.0 && u <= 1.0) {
-        double ix = x1 + t * (x2 - x1);
-        double iy = y1 + t * (y2 - y1);
+      if (ua >= 0.0 && ua <= 1.0 && ub >= 0.0 && ub <= 1.0) {
+        double ix = x1 + ua * (x2 - x1);
+        double iy = y1 + ua * (y2 - y1);
 
         bool dup = false;
         for (const auto& existing : intersections_) {
@@ -119,13 +111,22 @@ void Plot2D::render(const char* title, bool* p_open) {
     return;
   }
 
-  // Toolbar
-  ImGui::SetNextItemWidth(100.0f);
-  if (ImGui::SliderFloat("Width", &defaultThickness, 1.0f, 8.0f, "%.1f px")) {
-    for (auto& s : seriesList_) {
-      s.thickness = defaultThickness;
-    }
+  // Navigation & View Toolbar
+  if (ImGui::Button("Reset View")) {
+    resetView();
   }
+  ImGui::SameLine();
+  if (ImGui::Button("Zoom In (+)")) {
+    zoomBy(1.25f);
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Zoom Out (-)")) {
+    zoomBy(0.80f);
+  }
+  ImGui::SameLine();
+  ImGui::Checkbox("Grid", &showGrid);
+  ImGui::SameLine();
+  ImGui::Checkbox("Minor", &showMinorGrid);
   ImGui::SameLine();
   ImGui::Checkbox("Intersections", &showIntersections);
   ImGui::SameLine();
@@ -137,7 +138,7 @@ void Plot2D::render(const char* title, bool* p_open) {
     showFormatPanel = !showFormatPanel;
   }
   ImGui::SameLine();
-  ImGui::TextDisabled("| Click curve / intersection to pin Data Tip");
+  ImGui::TextDisabled("| Pan: Drag LMB | Zoom: Scroll Wheel | Box: Drag RMB");
 
   // Optional Line Formatting & Customization Panel
   if (showFormatPanel && !seriesList_.empty()) {
@@ -169,9 +170,28 @@ void Plot2D::render(const char* title, bool* p_open) {
   ImGui::Separator();
 
   // Interactive ImPlot Canvas
+  if (!showMinorGrid) {
+    ImPlot::PushStyleVar(ImPlotStyleVar_MinorAlpha, 0.0f);
+  }
+
   if (ImPlot::BeginPlot("##Plot2DCanvas", ImVec2(-1, -1))) {
-    ImPlot::SetupAxes("X", "Y");
-    ImPlot::SetupAxesLimits(-0.5, 7.0, -1.5, 1.5, ImPlotCond_Once);
+    ImPlotAxisFlags xFlags = showGrid ? ImPlotAxisFlags_None : ImPlotAxisFlags_NoGridLines;
+    ImPlotAxisFlags yFlags = showGrid ? ImPlotAxisFlags_None : ImPlotAxisFlags_NoGridLines;
+
+    ImPlot::SetupAxis(ImAxis_X1, "X", xFlags);
+    ImPlot::SetupAxis(ImAxis_Y1, "Y", yFlags);
+
+    if (needResetView_ && !seriesList_.empty()) {
+      double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+      for (const auto& s : seriesList_) {
+        for (double v : s.x) { minX = std::min(minX, v); maxX = std::max(maxX, v); }
+        for (double v : s.y) { minY = std::min(minY, v); maxY = std::max(maxY, v); }
+      }
+      double padX = (maxX > minX) ? (maxX - minX) * 0.05 : 1.0;
+      double padY = (maxY > minY) ? (maxY - minY) * 0.08 : 1.0;
+      ImPlot::SetupAxesLimits(minX - padX, maxX + padX, minY - padY, maxY + padY, ImPlotCond_Always);
+      needResetView_ = false;
+    }
 
     // Plot each series with its individual color and line thickness
     for (const auto& s : seriesList_) {
@@ -201,21 +221,23 @@ void Plot2D::render(const char* title, bool* p_open) {
       ImPlotSpec spec;
       spec.Marker = ImPlotMarker_Circle;
       spec.MarkerSize = 7.0f;
-      spec.FillColor = ImVec4(1.0f, 0.15f, 0.15f, 1.0f);
+      spec.FillColor = ImVec4(1.0f, 0.20f, 0.20f, 1.0f);
       spec.LineWeight = 2.0f;
       spec.MarkerLineColor = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
       ImPlot::PlotScatter("Intersections", ix.data(), iy.data(), static_cast<int>(ix.size()), spec);
     }
 
-    // Check for user click to place Data Tip
-    if (ImPlot::IsPlotHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    // Only drop a Data Tip when user clicks and RELEASES without dragging
+    ImVec2 dragDelta = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
+    float dragDist = std::sqrt(dragDelta.x * dragDelta.x + dragDelta.y * dragDelta.y);
+    if (ImPlot::IsPlotHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && dragDist < 4.0f) {
       ImPlotPoint mousePt = ImPlot::GetPlotMousePos();
 
       // Check click near intersection point first
       bool foundIntersection = false;
       for (const auto& ip : intersections_) {
         double distSq = (ip.x - mousePt.x) * (ip.x - mousePt.x) + (ip.y - mousePt.y) * (ip.y - mousePt.y);
-        if (distSq < 0.06 * 0.06) {
+        if (distSq < 0.08 * 0.08) {
           activeTips_.push_back({ip.x, ip.y, "Intersection: " + ip.label, true});
           foundIntersection = true;
           break;
@@ -224,7 +246,7 @@ void Plot2D::render(const char* title, bool* p_open) {
 
       // If not on intersection, check near any curve data point
       if (!foundIntersection) {
-        double bestDistSq = 0.05 * 0.05;
+        double bestDistSq = 0.08 * 0.08;
         DataTip candidate;
         bool foundCurve = false;
 
@@ -249,7 +271,7 @@ void Plot2D::render(const char* title, bool* p_open) {
       ImPlotSpec spec;
       spec.Marker = ImPlotMarker_Diamond;
       spec.MarkerSize = 8.0f;
-      spec.FillColor = tip.isIntersection ? ImVec4(1.0f, 0.1f, 0.1f, 1.0f)
+      spec.FillColor = tip.isIntersection ? ImVec4(1.0f, 0.2f, 0.2f, 1.0f)
                                           : ImVec4(0.1f, 0.6f, 1.0f, 1.0f);
       spec.LineWeight = 2.0f;
       spec.MarkerLineColor = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
@@ -266,6 +288,9 @@ void Plot2D::render(const char* title, bool* p_open) {
     }
 
     ImPlot::EndPlot();
+  }
+  if (!showMinorGrid) {
+    ImPlot::PopStyleVar();
   }
 
   ImGui::End();

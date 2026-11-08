@@ -59,6 +59,8 @@ public:
 
   bool hasData() const { return (surface_.rows > 0 && surface_.cols > 0) || !curves_.empty() || !vectors_.empty(); }
 
+  void setDarkMode(bool dark) { isDark_ = dark; }
+
   // 3D Camera parameters
   float azimuth = -37.5f;   // degrees
   float elevation = 30.0f;  // degrees
@@ -73,19 +75,28 @@ public:
   float rotAngleY = 0.0f;
   float rotAngleZ = 0.0f;
 
+  bool showGrid = true;
+  bool showBox = true;
+
   void resetView();
 
 private:
   ImU32 getColorForHeight(double normalized) const;
   ImVec2 project(float x, float y, float z, ImVec2 center, float scale) const;
+  void drawGridAndBox(ImDrawList* drawList, ImVec2 center, float scale,
+                      float minX, float maxX, float minY, float maxY, float minZ, float maxZ);
+  void inspectNearestVertex(ImVec2 mousePos, ImVec2 center, float scale);
 
   SurfaceData surface_;
   std::vector<Curve3D> curves_;
   std::vector<ArrowVector3D> vectors_;
 
+  bool isDark_ = true;
   bool isDragging_ = false;
   bool isPanning_ = false;
   ImVec2 lastMousePos_;
+  ImVec2 dragStartPos_;
+  float totalDragDist_ = 0.0f;
 
   // Data tip inspection in 3D
   bool showDataTip_ = false;

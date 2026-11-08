@@ -6,10 +6,10 @@
 namespace openmat::ide {
 
 SettingsPanel::SettingsPanel() {
-  applyTheme(UITheme::MatlabLight, nullptr);
+  applyTheme(UITheme::DarkMode, nullptr, nullptr, nullptr);
 }
 
-void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor) {
+void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d, Plot3D* plot3d) {
   currentTheme_ = theme;
   ImGuiStyle& style = ImGui::GetStyle();
   style.WindowRounding = 3.0f;
@@ -21,20 +21,32 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor) {
     ImGui::StyleColorsDark();
     ImPlot::StyleColorsDark();
 
-    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.12f, 0.12f, 0.14f, 1.00f);
-    style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.16f, 0.16f, 0.18f, 1.00f);
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.11f, 0.12f, 0.14f, 1.00f);
+    style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.15f, 0.16f, 0.18f, 1.00f);
     style.Colors[ImGuiCol_Header] = ImVec4(0.20f, 0.25f, 0.32f, 1.00f);
     style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.28f, 0.35f, 0.44f, 1.00f);
     style.Colors[ImGuiCol_Button] = ImVec4(0.22f, 0.26f, 0.32f, 1.00f);
     style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.30f, 0.36f, 0.44f, 1.00f);
     style.Colors[ImGuiCol_Tab] = ImVec4(0.16f, 0.18f, 0.22f, 1.00f);
-    style.Colors[ImGuiCol_TabSelected] = ImVec4(0.24f, 0.28f, 0.34f, 1.00f);
+    style.Colors[ImGuiCol_TabSelected] = ImVec4(0.00f, 0.48f, 0.80f, 1.00f); // MATLAB Active Blue
     style.Colors[ImGuiCol_TabHovered] = ImVec4(0.32f, 0.38f, 0.46f, 1.00f);
-    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.18f, 0.18f, 0.20f, 1.00f);
-    style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.24f, 0.24f, 0.28f, 1.00f);
-    style.Colors[ImGuiCol_Text] = ImVec4(0.92f, 0.92f, 0.94f, 1.00f);
+    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.17f, 0.20f, 1.00f);
+    style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.22f, 0.24f, 0.28f, 1.00f);
+    style.Colors[ImGuiCol_Text] = ImVec4(0.92f, 0.93f, 0.95f, 1.00f);
+    style.Colors[ImGuiCol_Border] = ImVec4(0.24f, 0.26f, 0.30f, 0.80f);
+
+    // High Contrast Visible Grid for ImPlot
+    ImPlotStyle& pstyle = ImPlot::GetStyle();
+    pstyle.Colors[ImPlotCol_PlotBg] = ImVec4(0.08f, 0.09f, 0.11f, 1.0f);
+    pstyle.Colors[ImPlotCol_PlotBorder] = ImVec4(0.35f, 0.38f, 0.45f, 0.85f);
+    pstyle.Colors[ImPlotCol_AxisGrid] = ImVec4(0.90f, 0.92f, 0.98f, 0.32f);    // Crisp white/cyan grid
+    pstyle.MinorAlpha = 0.40f;
+    pstyle.MajorGridSize = ImVec2(1.2f, 1.2f);
+    pstyle.Colors[ImPlotCol_AxisText] = ImVec4(0.85f, 0.88f, 0.92f, 1.0f);
 
     if (editor) editor->setDarkMode(true);
+    if (plot2d) plot2d->setDarkMode(true);
+    if (plot3d) plot3d->setDarkMode(true);
   } else if (theme == UITheme::Slate) {
     ImGui::StyleColorsClassic();
     ImPlot::StyleColorsClassic();
@@ -43,7 +55,13 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor) {
     style.Colors[ImGuiCol_Header] = ImVec4(0.25f, 0.35f, 0.45f, 1.00f);
     style.Colors[ImGuiCol_Button] = ImVec4(0.25f, 0.32f, 0.38f, 1.00f);
 
+    ImPlotStyle& pstyle = ImPlot::GetStyle();
+    pstyle.Colors[ImPlotCol_AxisGrid] = ImVec4(0.85f, 0.88f, 0.95f, 0.30f);
+    pstyle.MinorAlpha = 0.35f;
+
     if (editor) editor->setDarkMode(true);
+    if (plot2d) plot2d->setDarkMode(true);
+    if (plot3d) plot3d->setDarkMode(true);
   } else {
     // MATLAB Light
     ImGui::StyleColorsLight();
@@ -58,7 +76,15 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor) {
     style.Colors[ImGuiCol_TabSelected] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
     style.Colors[ImGuiCol_TabHovered] = ImVec4(0.94f, 0.96f, 0.98f, 1.00f);
 
+    ImPlotStyle& pstyle = ImPlot::GetStyle();
+    pstyle.Colors[ImPlotCol_PlotBg] = ImVec4(0.98f, 0.98f, 0.99f, 1.0f);
+    pstyle.Colors[ImPlotCol_PlotBorder] = ImVec4(0.60f, 0.62f, 0.68f, 0.9f);
+    pstyle.Colors[ImPlotCol_AxisGrid] = ImVec4(0.20f, 0.22f, 0.28f, 0.32f); // Visible dark grid
+    pstyle.MinorAlpha = 0.35f;
+
     if (editor) editor->setDarkMode(false);
+    if (plot2d) plot2d->setDarkMode(false);
+    if (plot3d) plot3d->setDarkMode(false);
   }
 }
 
@@ -101,80 +127,54 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
         ImGui::Spacing();
 
         ImGui::TextUnformatted("Color Theme:");
-        const char* themes[] = {"MATLAB Light", "Modern Dark", "Slate Technical"};
+        const char* themes[] = {"Dark Mode", "MATLAB Light", "Slate Classic"};
         int themeIdx = static_cast<int>(currentTheme_);
         if (ImGui::Combo("##ThemeCombo", &themeIdx, themes, 3)) {
-          applyTheme(static_cast<UITheme>(themeIdx), &editor);
+          applyTheme(static_cast<UITheme>(themeIdx), &editor, &plot2d, &plot3d);
         }
 
         ImGui::EndTabItem();
       }
 
-      // Tab 2: Editor Options
+      // Tab 2: Editor Preferences
       if (ImGui::BeginTabItem("Editor")) {
         ImGui::Spacing();
         ImGui::Checkbox("Show Line Numbers", &editor.showLineNumbers);
-        ImGui::Checkbox("Highlight Current Line", &editor.highlightCurrentLine);
+        editor.setShowLineNumbers(editor.showLineNumbers);
 
-        ImGui::Spacing();
-        ImGui::SetNextItemWidth(120.0f);
-        const char* tabSizes[] = {"2 Spaces", "4 Spaces", "8 Spaces"};
-        int tabIdx = (editor.tabWidth == 2 ? 0 : (editor.tabWidth == 8 ? 2 : 1));
-        if (ImGui::Combo("Tab Width", &tabIdx, tabSizes, 3)) {
-          editor.tabWidth = (tabIdx == 0 ? 2 : (tabIdx == 2 ? 8 : 4));
-        }
-
+        ImGui::Checkbox("Highlight Active Line", &editor.highlightCurrentLine);
+        ImGui::SliderInt("Tab Indentation Width", &editor.tabWidth, 2, 8);
         ImGui::EndTabItem();
       }
 
-      // Tab 3: Plotting & Graphics
-      if (ImGui::BeginTabItem("Plotting")) {
+      // Tab 3: Hardware & GPU Acceleration
+      if (ImGui::BeginTabItem("Hardware & Compute")) {
         ImGui::Spacing();
-        ImGui::TextUnformatted("2D Plot Options:");
-        ImGui::SliderFloat("Default Line Width", &plot2d.defaultThickness, 1.0f, 8.0f, "%.1f px");
-        ImGui::Checkbox("Auto-Detect Intersections", &plot2d.showIntersections);
+        ImGui::Text("Active Compute Engine: %s", backend::getDeviceDescription().c_str());
 
+        bool cudaAvailable = backend::isCudaAvailable();
         ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-
-        ImGui::TextUnformatted("3D Visualization Options:");
-        const char* colormaps[] = {"Parula (MATLAB default)", "Jet", "Viridis", "Hot"};
-        int cmapIdx = static_cast<int>(plot3d.colormap);
-        if (ImGui::Combo("3D Colormap", &cmapIdx, colormaps, 4)) {
-          plot3d.colormap = static_cast<Colormap>(cmapIdx);
+        if (cudaAvailable) {
+          ImGui::TextColored(ImVec4(0.2f, 0.9f, 0.3f, 1.0f), "[OK] Dynamic CUDA Runtime Detected");
+          bool autoGpu = backend::isAutoGpuEnabled();
+          if (ImGui::Checkbox("Auto-offload large array operations to GPU (>= 65,536 elements)", &autoGpu)) {
+            backend::setAutoGpuEnabled(autoGpu);
+          }
+        } else {
+          ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.2f, 1.0f), "[INFO] Running on High-Performance Multi-Threaded Host CPU");
+          ImGui::TextWrapped("No dedicated CUDA driver runtime was found on the system path. All linear algebra operations run using optimized SIMD CPU AVX/FMA routines.");
         }
-
-        const char* modes[] = {"Surface (Shaded)", "Wireframe (Mesh)", "Point Cloud"};
-        int modeIdx = static_cast<int>(plot3d.mode);
-        if (ImGui::Combo("Default 3D Mode", &modeIdx, modes, 3)) {
-          plot3d.mode = static_cast<Plot3DMode>(modeIdx);
-        }
-
-        ImGui::EndTabItem();
-      }
-
-      // Tab 4: Hardware & GPU
-      if (ImGui::BeginTabItem("Hardware & GPU")) {
-        ImGui::Spacing();
-        auto dev = backend::getDeviceInfo();
-        ImGui::Text("Active Backend: %s", dev.hasCuda ? "NVIDIA CUDA (Active)" : "CPU (Active)");
-        ImGui::Text("Device Name:    %s", dev.deviceName.c_str());
-        if (dev.hasCuda) {
-          ImGui::Text("Total VRAM:     %zu MB", dev.totalMemoryBytes / (1024 * 1024));
-        }
-
-        ImGui::Spacing();
-        bool autoGpu = backend::isAutoGpuEnabled();
-        if (ImGui::Checkbox("Auto-Offload Large Workloads to GPU", &autoGpu)) {
-          backend::setAutoGpuEnabled(autoGpu);
-        }
-        ImGui::TextDisabled("When enabled, matrix operations exceeding 65,536 elements automatically run on the GPU.");
 
         ImGui::EndTabItem();
       }
 
       ImGui::EndTabBar();
+    }
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    if (ImGui::Button("Close", ImVec2(100, 0))) {
+      *p_open = false;
     }
   }
   ImGui::End();

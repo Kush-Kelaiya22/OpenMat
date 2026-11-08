@@ -7,8 +7,8 @@
 namespace openmat::ide {
 
 enum class UITheme {
-  MatlabLight,
   DarkMode,
+  MatlabLight,
   Slate
 };
 
@@ -19,10 +19,10 @@ public:
   void render(bool* p_open, FontManager& fontMgr, CodeEditor& editor, Plot2D& plot2d, Plot3D& plot3d);
 
   UITheme currentTheme() const { return currentTheme_; }
-  void applyTheme(UITheme theme, CodeEditor* editor = nullptr);
+  void applyTheme(UITheme theme, CodeEditor* editor = nullptr, Plot2D* plot2d = nullptr, Plot3D* plot3d = nullptr);
 
 private:
-  UITheme currentTheme_ = UITheme::MatlabLight;
+  UITheme currentTheme_ = UITheme::DarkMode;
 };
 
 } // namespace openmat::ide

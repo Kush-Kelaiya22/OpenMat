@@ -55,6 +55,7 @@ App::App() {
 
 void App::init() {
   fontManager_.updateFontIfNeeded();
+  settings_.applyTheme(UITheme::DarkMode, &editor_, &plot2d_, &plot3d_);
 }
 
 void App::drawFrame() {
@@ -185,6 +186,27 @@ void App::drawToolstrip() {
         plot2d_.clear();
         plot3d_.clearCurves();
         plot3d_.clearVectors();
+      }
+      ImGui::EndMenu();
+    }
+
+    if (ImGui::BeginMenu("VIEW")) {
+      bool isDark = (settings_.currentTheme() == UITheme::DarkMode);
+      if (ImGui::MenuItem("Dark Mode", nullptr, isDark)) {
+        settings_.applyTheme(isDark ? UITheme::MatlabLight : UITheme::DarkMode, &editor_, &plot2d_, &plot3d_);
+      }
+      if (ImGui::MenuItem("Toggle 2D Grid", nullptr, plot2d_.showGrid)) {
+        plot2d_.showGrid = !plot2d_.showGrid;
+      }
+      if (ImGui::MenuItem("Toggle 3D Grid", nullptr, plot3d_.showGrid)) {
+        plot3d_.showGrid = !plot3d_.showGrid;
+      }
+      if (ImGui::MenuItem("Toggle 3D Box", nullptr, plot3d_.showBox)) {
+        plot3d_.showBox = !plot3d_.showBox;
+      }
+      ImGui::Separator();
+      if (ImGui::MenuItem("Reset Desktop Layout")) {
+        firstLayout_ = true;
       }
       ImGui::EndMenu();
     }

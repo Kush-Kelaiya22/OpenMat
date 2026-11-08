@@ -45,8 +45,12 @@ public:
   float defaultThickness = 2.5f;
   bool showIntersections = true;
   bool showGrid = true;
+  bool showMinorGrid = true;
   bool showFormatPanel = false;
 
+  void setDarkMode(bool dark) { isDark_ = dark; }
+  void resetView() { needResetView_ = true; }
+  void zoomBy(float factor) { zoomFactor_ *= factor; }
   void recomputeIntersections();
 
 private:
@@ -56,6 +60,10 @@ private:
   std::vector<IntersectionPoint> intersections_;
   std::vector<DataTip> activeTips_;
   int selectedSeriesIdx_ = 0;
+
+  bool isDark_ = true;
+  bool needResetView_ = false;
+  float zoomFactor_ = 1.0f;
 };
 
 } // namespace openmat::ide
