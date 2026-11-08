@@ -3,7 +3,6 @@
 #include <cstdlib>
 #include <algorithm>
 #include <iostream>
-#include "imgui_impl_opengl3.h"
 
 namespace openmat::ide {
 
@@ -129,25 +128,22 @@ bool FontManager::updateFontIfNeeded() {
   if (!dirty_ && appliedIndex_ == selectedIndex_ && appliedSize_ == fontSize_) {
     return false;
   }
-  if (fonts_.empty()) {
-    return false;
-  }
 
   ImGuiIO& io = ImGui::GetIO();
   io.Fonts->Clear();
 
-  const auto& fontEntry = fonts_[selectedIndex_];
-  ImFont* font = io.Fonts->AddFontFromFileTTF(fontEntry.filePath.c_str(), fontSize_);
-  if (!font) {
-    // Fallback to default imgui font if file cannot be loaded
-    io.Fonts->AddFontDefault();
+  ImFont* font = nullptr;
+  if (!fonts_.empty() && selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(fonts_.size())) {
+    const auto& fontEntry = fonts_[selectedIndex_];
+    font = io.Fonts->AddFontFromFileTTF(fontEntry.filePath.c_str(), fontSize_);
   }
 
-  ImGui_ImplOpenGL3_DestroyDeviceObjects();
-  ImGui_ImplOpenGL3_CreateDeviceObjects();
+  if (!font) {
+    // Fallback to default Dear ImGui embedded font if file cannot be loaded
+    font = io.Fonts->AddFontDefault();
+  }
 
-  // Free raw TTF file memory buffers from CPU RAM once GPU texture is created
-  io.Fonts->ClearInputData();
+  io.FontDefault = font;
 
   appliedIndex_ = selectedIndex_;
   appliedSize_ = fontSize_;

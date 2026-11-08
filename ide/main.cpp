@@ -1,10 +1,5 @@
 #include <cstdio>
 #include <iostream>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
 #include <GLFW/glfw3.h>
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -68,20 +63,11 @@ int main(int, char**) {
   openmat::ide::App app;
   app.init();
 
-#ifdef _WIN32
-  // Trim process working set to free initialization pages and raw font buffers
-  SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
-#endif
-
   while (!glfwWindowShouldClose(window)) {
     glfwPollEvents();
 
     // Safely update font texture before new frame if changed in settings
-    if (app.fontManager().updateFontIfNeeded()) {
-#ifdef _WIN32
-      SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
-#endif
-    }
+    app.fontManager().updateFontIfNeeded();
 
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
