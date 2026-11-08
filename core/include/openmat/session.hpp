@@ -28,6 +28,9 @@ public:
   // Evaluate a MATLAB command line or script line
   EvalResult eval(const std::string& line);
 
+  // Evaluate a MATLAB script file (.m)
+  EvalResult evalFile(const std::string& filepath);
+
   // Variable management
   void setVariable(const std::string& name, const Value& val);
   bool hasVariable(const std::string& name) const;

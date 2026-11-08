@@ -266,10 +266,16 @@ void App::drawFrame() {
 
   // Visualization windows
   if (figure2dOpen_) {
+    plot2d_.holdState = session_.isHoldOn();
     plot2d_.render("Figure 1 (2D Plot)", &figure2dOpen_);
+    session_.setHoldOn(plot2d_.holdState);
+    plot3d_.holdState = plot2d_.holdState;
   }
   if (figure3dOpen_) {
+    plot3d_.holdState = session_.isHoldOn();
     plot3d_.render("Figure 2 (3D View)", &figure3dOpen_);
+    session_.setHoldOn(plot3d_.holdState);
+    plot2d_.holdState = plot3d_.holdState;
   }
 
   // Preferences & Settings Dialog
@@ -1355,6 +1361,8 @@ void App::executeCommandLine(const std::string& line) {
   }
 
   auto res = session_.eval(line);
+  plot2d_.holdState = session_.isHoldOn();
+  plot3d_.holdState = session_.isHoldOn();
   if (!res.output.empty() && !res.suppressed) {
     terminal_.printOutput(res.output, !res.ok);
   }
@@ -1382,6 +1390,8 @@ void App::executeEditorCode() {
       terminal_.printOutput(res.output, false);
     }
   }
+  plot2d_.holdState = session_.isHoldOn();
+  plot3d_.holdState = session_.isHoldOn();
 }
 
 void App::executeSelectedCode() {

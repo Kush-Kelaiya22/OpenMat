@@ -241,6 +241,49 @@ TEST(OpenMatSession, VectorOperationsAndRotations) {
   EXPECT_NEAR(Rz.asArray().get(2, 2), 1.0, 1e-9);
 }
 
+TEST(OpenMatSession, VectorRotationScriptExecutionAndPlotting) {
+  Session s;
+
+  int series2DCount = 0;
+  int curves3DCount = 0;
+  s.setPlot2DCallback([&series2DCount](const std::string&, const std::vector<double>& x, const std::vector<double>& y) {
+    EXPECT_FALSE(x.empty());
+    EXPECT_FALSE(y.empty());
+    series2DCount++;
+  });
+  s.setPlot3DCurveCallback([&curves3DCount](const std::string&, const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& z) {
+    EXPECT_FALSE(x.empty());
+    EXPECT_FALSE(y.empty());
+    EXPECT_FALSE(z.empty());
+    curves3DCount++;
+  });
+
+  // Execute vector_rotation.m script via run('vector_rotation.m')
+  auto res = s.eval("run('vector_rotation.m')");
+  EXPECT_TRUE(res.ok) << res.output;
+
+  // Verify SO(2) and SO(3) transformed vectors and invariances
+  EXPECT_TRUE(s.hasVariable("v60"));
+  s.eval("nv60 = norm(v60); nu90 = norm(u90); nuTilted = norm(u_tilted);");
+  EXPECT_NEAR(s.getVariable("nv60").toDouble(), 3.0, 1e-6);
+
+  EXPECT_TRUE(s.hasVariable("u90"));
+  EXPECT_NEAR(s.getVariable("nu90").toDouble(), 2.5, 1e-6);
+
+  EXPECT_TRUE(s.hasVariable("u_tilted"));
+  EXPECT_NEAR(s.getVariable("nuTilted").toDouble(), 2.5, 1e-6);
+
+  EXPECT_TRUE(s.hasVariable("dot_orig"));
+  EXPECT_NEAR(s.getVariable("dot_orig").toDouble(), 0.0, 1e-6);
+
+  EXPECT_TRUE(s.hasVariable("c_perp"));
+  EXPECT_NEAR(s.getVariable("c_perp").asArray().getScalar(2), 1.0, 1e-6);
+
+  // Verify that all 2D and 3D physical vector lines and swept arcs were plotted
+  EXPECT_EQ(series2DCount, 6); // 1 swept arc + 5 physical vector lines
+  EXPECT_EQ(curves3DCount, 7); // 1 XY arc + 4 vector lines + 1 rising arc + 1 tilted line
+}
+
 TEST(OpenMatSession, FormatPrecisionAndHelp) {
   Session s;
 

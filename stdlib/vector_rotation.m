@@ -1,60 +1,87 @@
-% VECTOR_ROTATION.M - 2-D and 3-D Vector Rotation Demo in OpenMat
+% VECTOR_ROTATION.M - 2-D and 3-D Vector Rotation & Trajectory in OpenMat
 % Demonstrates SO(2) and SO(3) orthogonal rotation transformations,
-% preservation of Euclidean norm and inner dot products, and visualization.
+% norm and inner dot product preservation, physical vector line drawing,
+% and continuous rotation trajectory visualization.
 
 format short
 
-disp('=== 1. 2-D Vector Rotation ===')
-% Define 45-degree rotation in 2D
-theta = pi / 4;
-R2 = rot2d(theta)
+disp('=== 1. 2-D Vector Rotation & Vector Lines ===')
+% Initial 2-D vector along X-axis
+v0 = [3.0; 0.0];
+len0 = norm(v0)
 
-v2 = [1; 0];
-v2_rot = R2 * v2
+% Intermediate rotations fanning through 60 degrees (pi/3 radians)
+v15 = rot2d(pi / 12) * v0
+v30 = rot2d(pi / 6) * v0
+v45 = rot2d(pi / 4) * v0
+v60 = rot2d(pi / 3) * v0
 
-% Verify length conservation: ||R * v|| == ||v||
-len_orig = norm(v2)
-len_rot = norm(v2_rot)
+% Euclidean length invariance check: ||R * v|| == ||v||
+len_diff_2d = norm(v60) - len0
 
-disp('=== 2. 3-D Coordinate Axis Rotations ===')
-v3 = [1; 0; 0];
+disp('=== 2. Physically Plotting 2-D Vector Lines & Swept Arc (Figure 1) ===')
+% Vector line segments from origin [0, 0] to each tip
+x_v0  = [0, v0(1)];   y_v0  = [0, v0(2)];
+x_v15 = [0, v15(1)];  y_v15 = [0, v15(2)];
+x_v30 = [0, v30(1)];  y_v30 = [0, v30(2)];
+x_v45 = [0, v45(1)];  y_v45 = [0, v45(2)];
+x_v60 = [0, v60(1)];  y_v60 = [0, v60(2)];
 
-% Rotate 90 degrees about Z-axis
-Rz = rotz(pi / 2)
-v_z = Rz * v3
+% Swept circular trajectory arc showing the continuous physical rotation path
+t_arc = linspace(0, pi / 3, 50);
+arc_x = 3.0 * cos(t_arc);
+arc_y = 3.0 * sin(t_arc);
 
-% Rotate 90 degrees about Y-axis
-Ry = roty(pi / 2)
-v_y = Ry * v3
+hold on
+plot(arc_x, arc_y);
+plot(x_v0, y_v0);
+plot(x_v15, y_v15);
+plot(x_v30, y_v30);
+plot(x_v45, y_v45);
+plot(x_v60, y_v60);
+hold off
 
-% Rotate 45 degrees about X-axis
+disp('=== 3. 3-D Coordinate Rotations (SO(3)) ===')
+u0 = [2.5; 0.0; 0.0];
+
+% Rotate about Z-axis fanning across 90 degrees
+u30 = rotz(pi / 6) * u0
+u60 = rotz(pi / 3) * u0
+u90 = rotz(pi / 2) * u0
+
+% Inclined 3-D out-of-plane rotation (tilted 45 degrees up into Z-axis)
 Rx = rotx(pi / 4)
-v_x = Rx * [0; 1; 0]
+u_tilted = Rx * u90
 
-disp('=== 3. Composite 3-D Rotation (Euler Angles) ===')
-% Combined transformation: R = Rz * Ry * Rx
-R_composite = Rz * Ry * Rx
-v_test = [1; 2; 3];
-v_final = R_composite * v_test
-
-% Norm conservation check (must equal 0)
-norm_diff = norm(v_final) - norm(v_test)
-
-disp('=== 4. Inner Dot Product & Cross Product ===')
+% Dot product and cross product invariances
 a = [1; 0; 0];
 b = [0; 1; 0];
-
-% Dot product before and after rotation
 dot_orig = dot(a, b)
-dot_rot = dot(R_composite * a, R_composite * b)
+R_test = rotz(pi / 3) * rotx(pi / 4);
+dot_rot = dot(R_test * a, R_test * b)
+c_perp = cross(a, b)
 
-% Cross product (perpendicular vector)
-c = cross(a, b)
+disp('=== 4. Physically Plotting 3-D Vector Lines & Swept Trajectory (Figure 2) ===')
+% Swept circular arc in XY plane
+t3 = linspace(0, pi / 2, 50);
+arc3_x = 2.5 * cos(t3);
+arc3_y = 2.5 * sin(t3);
+arc3_z = zeros(1, 50);
 
-disp('=== 5. 2-D Orbit Trajectory ===')
-t = linspace(0, 2*pi, 100);
-x = cos(t);
-y = sin(t);
-plot(x, y)
+% Swept arc rising out-of-plane from Y into Z
+psi = linspace(0, pi / 4, 50);
+arc_z_x = zeros(1, 50);
+arc_z_y = 2.5 * cos(psi);
+arc_z_z = 2.5 * sin(psi);
 
-disp('Vector rotation demonstration complete.')
+hold on
+plot3(arc3_x, arc3_y, arc3_z);
+plot3([0, u0(1)], [0, u0(2)], [0, u0(3)]);
+plot3([0, u30(1)], [0, u30(2)], [0, u30(3)]);
+plot3([0, u60(1)], [0, u60(2)], [0, u60(3)]);
+plot3([0, u90(1)], [0, u90(2)], [0, u90(3)]);
+plot3(arc_z_x, arc_z_y, arc_z_z);
+plot3([0, u_tilted(1)], [0, u_tilted(2)], [0, u_tilted(3)]);
+hold off
+
+disp('Vector rotation demonstration and physical plotting complete.')

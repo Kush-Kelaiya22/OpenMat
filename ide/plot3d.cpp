@@ -126,19 +126,25 @@ void Plot3D::setSurface(const SurfaceData& data) {
 void Plot3D::addCurve(const std::string& name, const std::vector<double>& x,
                       const std::vector<double>& y, const std::vector<double>& z) {
   Curve3D c;
-  c.name = name;
+  if (name.empty() || name == "Trajectory") {
+    c.name = "Curve " + std::to_string(curves_.size() + 1);
+  } else {
+    c.name = name;
+  }
   c.x = x;
   c.y = y;
   c.z = z;
 
-  static const ImVec4 CURVE_COLORS[5] = {
-      ImVec4(0.0f, 0.45f, 0.85f, 1.0f),
-      ImVec4(0.85f, 0.32f, 0.1f, 1.0f),
-      ImVec4(0.2f, 0.7f, 0.3f, 1.0f),
-      ImVec4(0.9f, 0.6f, 0.0f, 1.0f),
-      ImVec4(0.6f, 0.2f, 0.8f, 1.0f)
+  static const ImVec4 CURVE_COLORS[7] = {
+      ImVec4(0.000f, 0.447f, 0.741f, 1.0f), // MATLAB Blue
+      ImVec4(0.850f, 0.325f, 0.098f, 1.0f), // MATLAB Red-Orange
+      ImVec4(0.929f, 0.694f, 0.125f, 1.0f), // MATLAB Golden Yellow
+      ImVec4(0.494f, 0.184f, 0.556f, 1.0f), // MATLAB Purple
+      ImVec4(0.466f, 0.674f, 0.188f, 1.0f), // MATLAB Green
+      ImVec4(0.301f, 0.745f, 0.933f, 1.0f), // MATLAB Cyan
+      ImVec4(0.635f, 0.078f, 0.184f, 1.0f)  // MATLAB Dark Red
   };
-  c.color = CURVE_COLORS[curves_.size() % 5];
+  c.color = CURVE_COLORS[curves_.size() % 7];
   curves_.push_back(c);
 }
 

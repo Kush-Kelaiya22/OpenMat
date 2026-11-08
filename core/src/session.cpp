@@ -2,6 +2,8 @@
 #include "openmat/version.hpp"
 #include "openmat/backend.hpp"
 #include <sstream>
+#include <fstream>
+#include <filesystem>
 #include <iomanip>
 #include <cctype>
 #include <algorithm>
@@ -1086,10 +1088,11 @@ EvalResult Session::eval(const std::string& line) {
   if (s.empty()) return {true, "", true};
   if (s[0] == '%') return {true, "", true};
 
-  // If command begins with 'help', evaluate directly to preserve commas in queries like 'help <plot, video>'
+  // If command begins with 'help' or 'run', evaluate directly to preserve parameters/paths
   std::string lowerS = s;
   std::transform(lowerS.begin(), lowerS.end(), lowerS.begin(), [](unsigned char c) { return (char)::tolower(c); });
-  if (lowerS == "help" || lowerS.rfind("help ", 0) == 0 || lowerS.rfind("help<", 0) == 0 || lowerS.rfind("help(", 0) == 0) {
+  if (lowerS == "help" || lowerS.rfind("help ", 0) == 0 || lowerS.rfind("help<", 0) == 0 || lowerS.rfind("help(", 0) == 0 ||
+      lowerS == "run" || lowerS.rfind("run ", 0) == 0 || lowerS.rfind("run(", 0) == 0) {
     try {
       return evalStatement(s);
     } catch (const std::exception& ex) {
@@ -1157,6 +1160,56 @@ EvalResult Session::eval(const std::string& line) {
   return combined;
 }
 
+EvalResult Session::evalFile(const std::string& filepath) {
+  std::vector<std::string> prefixes = {
+    "", "stdlib/",
+    "../", "../stdlib/",
+    "../../", "../../stdlib/",
+    "../../../", "../../../stdlib/",
+    "../../../../", "../../../../stdlib/"
+  };
+  std::error_code ec;
+  std::string found = "";
+  for (const auto& p : prefixes) {
+    std::string cand = p + filepath;
+    if (std::filesystem::exists(cand, ec) && !std::filesystem::is_directory(cand, ec)) {
+      found = cand;
+      break;
+    }
+    if (!cand.ends_with(".m")) {
+      std::string candM = cand + ".m";
+      if (std::filesystem::exists(candM, ec) && !std::filesystem::is_directory(candM, ec)) {
+        found = candM;
+        break;
+      }
+    }
+  }
+
+  if (found.empty()) {
+    return {false, "Error: Unable to open script file: " + filepath + "\n", false};
+  }
+
+  std::ifstream file(found);
+  if (!file.is_open()) {
+    return {false, "Error: Unable to open script file: " + filepath + "\n", false};
+  }
+
+  std::ostringstream fullOutput;
+  std::string line;
+  while (std::getline(file, line)) {
+    size_t s = line.find_first_not_of(" \t\r\n");
+    if (s == std::string::npos || line[s] == '%') continue;
+    auto res = eval(line);
+    if (!res.ok) {
+      return res;
+    }
+    if (!res.suppressed && !res.output.empty()) {
+      fullOutput << res.output;
+    }
+  }
+  return {true, fullOutput.str(), false};
+}
+
 EvalResult Session::evalStatement(std::string stmt) {
   stmt = trim(stmt);
   if (stmt.empty()) return {true, "", true};
@@ -1166,6 +1219,47 @@ EvalResult Session::evalStatement(std::string stmt) {
     suppressed = true;
     stmt.pop_back();
     stmt = trim(stmt);
+  }
+
+  // Script Execution: run <script>, run('script.m'), run("script.m")
+  if (stmt == "run" || stmt.rfind("run ", 0) == 0 || stmt.rfind("run(", 0) == 0) {
+    std::string target = "";
+    if (stmt.rfind("run(", 0) == 0 && stmt.back() == ')') {
+      target = stmt.substr(4, stmt.size() - 5);
+      target = trim(target);
+      if (target.size() >= 2 && ((target.front() == '\'' && target.back() == '\'') ||
+                                 (target.front() == '"' && target.back() == '"'))) {
+        target = target.substr(1, target.size() - 2);
+      }
+    } else if (stmt.rfind("run ", 0) == 0) {
+      target = trim(stmt.substr(4));
+      if (target.size() >= 2 && ((target.front() == '\'' && target.back() == '\'') ||
+                                 (target.front() == '"' && target.back() == '"'))) {
+        target = target.substr(1, target.size() - 2);
+      }
+    }
+    if (!target.empty()) {
+      return evalFile(target);
+    }
+  }
+
+  // Direct script execution by script name (e.g. 'vector_rotation' or 'vector_rotation.m')
+  if ((isIdentifier(stmt) && !hasVariable(stmt)) || stmt.ends_with(".m")) {
+    std::vector<std::string> prefixes = {
+      "", "stdlib/",
+      "../", "../stdlib/",
+      "../../", "../../stdlib/",
+      "../../../", "../../../stdlib/",
+      "../../../../", "../../../../stdlib/"
+    };
+    std::error_code ec;
+    for (const auto& p : prefixes) {
+      std::string c = p + stmt;
+      if ((std::filesystem::exists(c, ec) && !std::filesystem::is_directory(c, ec)) ||
+          (!c.ends_with(".m") && std::filesystem::exists(c + ".m", ec) && !std::filesystem::is_directory(c + ".m", ec))) {
+        return evalFile(stmt);
+      }
+    }
   }
 
   // System & Command Line Commands

@@ -48,7 +48,11 @@ void Plot2D::clear() {
 void Plot2D::addSeries(const std::string& name, const std::vector<double>& x, const std::vector<double>& y,
                        float thickness) {
   Series2D s;
-  s.name = name;
+  if (name.empty() || name == "y") {
+    s.name = "Series " + std::to_string(seriesList_.size() + 1);
+  } else {
+    s.name = name;
+  }
   s.x = x;
   s.y = y;
   s.thickness = thickness > 0.0f ? thickness : defaultThickness;
