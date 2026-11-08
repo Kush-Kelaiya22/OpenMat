@@ -6,6 +6,7 @@
 #include "imgui_impl_opengl3.h"
 #include "implot.h"
 #include "plot2d.hpp"
+#include "editor.hpp"
 
 TEST(OpenMatPlot2D, RenderLifecycleNoAsserts) {
   ASSERT_TRUE(glfwInit());
@@ -64,4 +65,38 @@ TEST(OpenMatPlot2D, RenderLifecycleNoAsserts) {
   ImGui::DestroyContext();
   glfwDestroyWindow(window);
   glfwTerminate();
+}
+
+TEST(OpenMatEditor, EmptyByDefaultAndLoadLifecycle) {
+  openmat::ide::CodeEditor editor;
+
+  // Requirement: Do not keep an unsaved file open in the window by default
+  EXPECT_FALSE(editor.hasFileOpen());
+  EXPECT_TRUE(editor.getText().empty());
+  EXPECT_TRUE(editor.getFilePath().empty());
+
+  // User explicitly clicks "New Script" (Ctrl+N)
+  editor.newFile("test_script.m");
+  EXPECT_TRUE(editor.hasFileOpen());
+  EXPECT_EQ(editor.getFilePath(), "test_script.m");
+
+  // User writes code and saves to file
+  editor.setText("x = 1:10;\ny = sin(x);\nplot(x, y);\n");
+  const std::string tmpPath = "temp_test_load.m";
+  ASSERT_TRUE(editor.saveToFile(tmpPath));
+
+  // User closes file (Ctrl+W)
+  editor.clear();
+  EXPECT_FALSE(editor.hasFileOpen());
+  EXPECT_TRUE(editor.getText().empty());
+  EXPECT_TRUE(editor.getFilePath().empty());
+
+  // User clicks file in file explorer / Current Folder -> file loads into editor
+  ASSERT_TRUE(editor.loadFromFile(tmpPath));
+  EXPECT_TRUE(editor.hasFileOpen());
+  EXPECT_EQ(editor.getFilePath(), tmpPath);
+  EXPECT_NE(editor.getText().find("sin(x)"), std::string::npos);
+
+  // Clean up disk
+  std::remove(tmpPath.c_str());
 }

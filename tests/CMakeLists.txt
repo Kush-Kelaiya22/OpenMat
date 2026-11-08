@@ -12,10 +12,13 @@ if(OPENMAT_BUILD_IDE)
   add_executable(test_plot2d_gui
     test_plot2d_gui.cpp
     ../ide/plot2d.cpp
+    ../ide/editor.cpp
     ../ide/media_export.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/ImGuiColorTextEdit/TextEditor.cpp
   )
   target_include_directories(test_plot2d_gui PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../ide
+    ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/ImGuiColorTextEdit
     ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb
   )
   target_link_libraries(test_plot2d_gui PRIVATE

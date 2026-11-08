@@ -8,53 +8,55 @@ namespace {
 
 TextEditor::Palette createMatlabDarkPalette() {
   TextEditor::Palette p;
-  p[(size_t)TextEditor::PaletteIndex::Default]                 = IM_COL32(235, 240, 248, 255); // Crisp bright silver-white
-  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = IM_COL32(86, 175, 255, 255);  // Electric Blue (#56AFFF)
-  p[(size_t)TextEditor::PaletteIndex::Number]                  = IM_COL32(255, 185, 75, 255);  // Radiant Amber Gold (#FFB94B)
-  p[(size_t)TextEditor::PaletteIndex::String]                  = IM_COL32(255, 130, 115, 255); // Warm Peach Coral (#FF8273)
-  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = IM_COL32(255, 200, 130, 255); // Golden Sand
-  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = IM_COL32(195, 205, 220, 255); // Ice Platinum Gray
-  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = IM_COL32(215, 130, 255, 255); // Vibrant Orchid
-  p[(size_t)TextEditor::PaletteIndex::Identifier]              = IM_COL32(235, 240, 248, 255); // Clean bright text
-  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = IM_COL32(50, 230, 205, 255);  // Electric Mint Cyan (#32E6CD)
-  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = IM_COL32(215, 130, 255, 255); // Orchid
-  p[(size_t)TextEditor::PaletteIndex::Comment]                 = IM_COL32(115, 205, 105, 255); // Vibrant Leaf Green (#73CD69)
-  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = IM_COL32(115, 205, 105, 255); // Vibrant Leaf Green (#73CD69)
-  p[(size_t)TextEditor::PaletteIndex::Background]              = IM_COL32(22, 24, 28, 255);    // Modern Slate Dark (#16181C)
-  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = IM_COL32(255, 255, 255, 255); // Pure white
-  p[(size_t)TextEditor::PaletteIndex::Selection]               = IM_COL32(40, 100, 185, 150);  // Translucent Sapphire
-  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = IM_COL32(255, 60, 60, 190);   // Red
-  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = IM_COL32(255, 80, 30, 230);   // Vivid Orange-Red
-  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = IM_COL32(115, 128, 148, 255); // Clean Slate Gray
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = IM_COL32(255, 255, 255, 18);  // Subtle highlight
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(255, 255, 255, 10);
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = IM_COL32(255, 255, 255, 38);
+  // Authentic MATLAB Desktop Dark Theme Colors
+  p[(size_t)TextEditor::PaletteIndex::Default]                 = IM_COL32(220, 220, 220, 255); // Clean off-white
+  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = IM_COL32(74, 164, 255, 255);  // MATLAB Dark Blue (#4AA4FF)
+  p[(size_t)TextEditor::PaletteIndex::Number]                  = IM_COL32(181, 206, 168, 255); // Sage Green (#B5CEA8)
+  p[(size_t)TextEditor::PaletteIndex::String]                  = IM_COL32(206, 145, 120, 255); // Warm Rose-Brown (#CE9178)
+  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = IM_COL32(206, 145, 120, 255);
+  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = IM_COL32(212, 212, 212, 255); // Crisp slate-gray
+  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = IM_COL32(197, 134, 192, 255); // Soft Violet (#C586C0)
+  p[(size_t)TextEditor::PaletteIndex::Identifier]              = IM_COL32(220, 220, 220, 255); // Standard text
+  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = IM_COL32(156, 220, 254, 255); // Light Cyan (#9CDCFE)
+  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = IM_COL32(197, 134, 192, 255);
+  p[(size_t)TextEditor::PaletteIndex::Comment]                 = IM_COL32(106, 153, 85, 255);  // Muted Olive Green (#6A9955)
+  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = IM_COL32(106, 153, 85, 255);
+  p[(size_t)TextEditor::PaletteIndex::Background]              = IM_COL32(30, 32, 36, 255);    // MATLAB Slate Dark (#1E2024)
+  p[(size_t)TextEditor::PaletteIndex::Cursor]                  = IM_COL32(255, 255, 255, 255); // White
+  p[(size_t)TextEditor::PaletteIndex::Selection]               = IM_COL32(38, 79, 120, 160);   // Deep Blue (#264F78)
+  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = IM_COL32(244, 71, 71, 200);   // Red
+  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = IM_COL32(230, 60, 60, 240);   // Breakpoint
+  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = IM_COL32(133, 133, 133, 255); // Muted gray line numbers
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = IM_COL32(255, 255, 255, 12);  // Subtle row highlight
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(255, 255, 255, 6);
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = IM_COL32(255, 255, 255, 24);
   return p;
 }
 
 TextEditor::Palette createMatlabLightPalette() {
   TextEditor::Palette p;
-  p[(size_t)TextEditor::PaletteIndex::Default]                 = IM_COL32(32, 38, 48, 255);    // Deep charcoal text
-  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = IM_COL32(0, 95, 225, 255);    // Vibrant Royal Blue (#005FE1)
-  p[(size_t)TextEditor::PaletteIndex::Number]                  = IM_COL32(18, 135, 65, 255);   // Emerald Jade
-  p[(size_t)TextEditor::PaletteIndex::String]                  = IM_COL32(200, 35, 35, 255);   // Rich Crimson
-  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = IM_COL32(200, 35, 35, 255);
-  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = IM_COL32(45, 55, 70, 255);    // Deep slate
-  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = IM_COL32(140, 45, 185, 255);  // Royal Violet
-  p[(size_t)TextEditor::PaletteIndex::Identifier]              = IM_COL32(32, 38, 48, 255);
-  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = IM_COL32(0, 115, 160, 255);   // Teal Cyan Built-in
-  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = IM_COL32(140, 45, 185, 255);
-  p[(size_t)TextEditor::PaletteIndex::Comment]                 = IM_COL32(34, 140, 55, 255);   // Classic Forest Green
-  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = IM_COL32(34, 140, 55, 255);
-  p[(size_t)TextEditor::PaletteIndex::Background]              = IM_COL32(255, 255, 255, 255); // Clean white
+  // Authentic MATLAB Classic / Modern Light Theme Colors
+  p[(size_t)TextEditor::PaletteIndex::Default]                 = IM_COL32(17, 17, 17, 255);     // Near-black charcoal
+  p[(size_t)TextEditor::PaletteIndex::Keyword]                 = IM_COL32(0, 0, 255, 255);      // Pure MATLAB Blue (#0000FF)
+  p[(size_t)TextEditor::PaletteIndex::Number]                  = IM_COL32(17, 17, 17, 255);     // Charcoal
+  p[(size_t)TextEditor::PaletteIndex::String]                  = IM_COL32(160, 32, 240, 255);   // Pure MATLAB Purple (#A020F0)
+  p[(size_t)TextEditor::PaletteIndex::CharLiteral]             = IM_COL32(160, 32, 240, 255);   // Purple
+  p[(size_t)TextEditor::PaletteIndex::Punctuation]             = IM_COL32(30, 30, 30, 255);     // Deep charcoal
+  p[(size_t)TextEditor::PaletteIndex::Preprocessor]            = IM_COL32(160, 32, 240, 255);   // Purple
+  p[(size_t)TextEditor::PaletteIndex::Identifier]              = IM_COL32(17, 17, 17, 255);     // Charcoal
+  p[(size_t)TextEditor::PaletteIndex::KnownIdentifier]         = IM_COL32(0, 80, 128, 255);     // Subtle deep cyan-blue built-ins
+  p[(size_t)TextEditor::PaletteIndex::PreprocIdentifier]       = IM_COL32(160, 32, 240, 255);
+  p[(size_t)TextEditor::PaletteIndex::Comment]                 = IM_COL32(34, 139, 34, 255);    // Classic Forest Green (#228B22)
+  p[(size_t)TextEditor::PaletteIndex::MultiLineComment]        = IM_COL32(34, 139, 34, 255);    // Forest Green
+  p[(size_t)TextEditor::PaletteIndex::Background]              = IM_COL32(255, 255, 255, 255); // Pure white canvas
   p[(size_t)TextEditor::PaletteIndex::Cursor]                  = IM_COL32(0, 0, 0, 255);       // Pure black
-  p[(size_t)TextEditor::PaletteIndex::Selection]               = IM_COL32(175, 215, 255, 140); // Soft sky blue
-  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = IM_COL32(255, 0, 0, 190);
-  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = IM_COL32(230, 50, 30, 230);
-  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = IM_COL32(125, 135, 150, 255);
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = IM_COL32(0, 0, 0, 12);
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(0, 0, 0, 6);
-  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = IM_COL32(0, 0, 0, 25);
+  p[(size_t)TextEditor::PaletteIndex::Selection]               = IM_COL32(180, 213, 254, 150); // Soft sky blue selection
+  p[(size_t)TextEditor::PaletteIndex::ErrorMarker]             = IM_COL32(220, 20, 20, 200);
+  p[(size_t)TextEditor::PaletteIndex::Breakpoint]              = IM_COL32(220, 40, 40, 240);
+  p[(size_t)TextEditor::PaletteIndex::LineNumber]              = IM_COL32(128, 128, 128, 255); // Standard grey line numbers
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFill]         = IM_COL32(235, 242, 252, 120); // Soft light blue highlight
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(245, 245, 245, 80);
+  p[(size_t)TextEditor::PaletteIndex::CurrentLineEdge]         = IM_COL32(200, 220, 245, 255);
   return p;
 }
 
@@ -137,21 +139,34 @@ CodeEditor::CodeEditor() {
   editor_.SetText("");
   isDark_ = true;
   isModified_ = false;
-  filePath_ = "untitled.m";
+  hasFileOpen_ = false;
+  filePath_ = "";
 }
 
 void CodeEditor::setText(const std::string& text) {
   editor_.SetText(text);
+  hasFileOpen_ = true;
   isModified_ = false;
 }
 
 std::string CodeEditor::getText() const {
+  if (!hasFileOpen_) return "";
   return editor_.GetText();
 }
 
 void CodeEditor::clear() {
   editor_.SetText("");
-  filePath_ = "untitled.m";
+  filePath_ = "";
+  hasFileOpen_ = false;
+  isModified_ = false;
+  breakpoints_.clear();
+  editor_.SetBreakpoints(breakpoints_);
+}
+
+void CodeEditor::newFile(const std::string& path) {
+  editor_.SetText("");
+  filePath_ = path.empty() ? "untitled.m" : path;
+  hasFileOpen_ = true;
   isModified_ = false;
   breakpoints_.clear();
   editor_.SetBreakpoints(breakpoints_);
@@ -167,6 +182,7 @@ void CodeEditor::setShowLineNumbers(bool show) {
 }
 
 void CodeEditor::toggleBreakpointAtCursor() {
+  if (!hasFileOpen_) return;
   int line = getCursorLine();
   if (breakpoints_.count(line)) {
     breakpoints_.erase(line);
@@ -178,11 +194,12 @@ void CodeEditor::toggleBreakpointAtCursor() {
 
 bool CodeEditor::saveToFile(const std::string& path) {
   std::string target = path.empty() ? filePath_ : path;
-  if (target.empty()) target = "script.m";
+  if (target.empty()) target = "untitled.m";
   std::ofstream f(target);
   if (!f.is_open()) return false;
   f << editor_.GetText();
   filePath_ = target;
+  hasFileOpen_ = true;
   isModified_ = false;
   return true;
 }
@@ -194,6 +211,7 @@ bool CodeEditor::loadFromFile(const std::string& path) {
   buf << f.rdbuf();
   editor_.SetText(buf.str());
   filePath_ = path;
+  hasFileOpen_ = true;
   isModified_ = false;
   breakpoints_.clear();
   editor_.SetBreakpoints(breakpoints_);
@@ -201,12 +219,15 @@ bool CodeEditor::loadFromFile(const std::string& path) {
 }
 
 void CodeEditor::render(const char* title, bool* p_open) {
-  if (editor_.IsTextChanged()) {
+  if (hasFileOpen_ && editor_.IsTextChanged()) {
     isModified_ = true;
   }
 
   (void)title;
-  std::string windowTitle = "Editor: " + filePath_ + (isModified_ ? " *###OpenMatEditor" : "###OpenMatEditor");
+  std::string windowTitle = hasFileOpen_
+      ? ("Editor: " + filePath_ + (isModified_ ? " *###OpenMatEditor" : "###OpenMatEditor"))
+      : "Editor###OpenMatEditor";
+
   ImGui::Begin(windowTitle.c_str(), p_open);
 
   auto responsiveSameLine = [](float nextItemWidth) {
@@ -216,14 +237,17 @@ void CodeEditor::render(const char* title, bool* p_open) {
   };
 
   // Status and quick action toolbar with responsive wrapping
-  if (ImGui::Button("Run (F5)")) {
-    requestRun = true;
+  if (hasFileOpen_) {
+    if (ImGui::Button("Run (F5)")) {
+      requestRun = true;
+    }
+    responsiveSameLine(80.0f);
+    if (ImGui::Button("Eval (F9)")) {
+      requestEval = true;
+    }
+    responsiveSameLine(90.0f);
   }
-  responsiveSameLine(80.0f);
-  if (ImGui::Button("Eval (F9)")) {
-    requestEval = true;
-  }
-  responsiveSameLine(90.0f);
+
   if (ImGui::Button("New (Ctrl+N)")) {
     requestNew = true;
   }
@@ -231,34 +255,69 @@ void CodeEditor::render(const char* title, bool* p_open) {
   if (ImGui::Button("Open (Ctrl+O)")) {
     requestOpen = true;
   }
-  responsiveSameLine(90.0f);
-  if (ImGui::Button("Save (Ctrl+S)")) {
-    requestSave = true;
-  }
-  responsiveSameLine(85.0f);
-  if (ImGui::Button("Save As...")) {
-    requestSaveAs = true;
-  }
-  responsiveSameLine(95.0f);
-  if (ImGui::Button("Close (Ctrl+W)")) {
-    requestClose = true;
-  }
-  responsiveSameLine(120.0f);
-  if (ImGui::Button("Breakpoint (F12)")) {
-    toggleBreakpointAtCursor();
-  }
-  if (ImGui::GetContentRegionAvail().x > 180.0f) {
-    ImGui::SameLine();
-    ImGui::TextDisabled("| Ln %d, Col %d | %d lines", getCursorLine(), getCursorColumn(), editor_.GetTotalLines());
+
+  if (hasFileOpen_) {
+    responsiveSameLine(90.0f);
+    if (ImGui::Button("Save (Ctrl+S)")) {
+      requestSave = true;
+    }
+    responsiveSameLine(85.0f);
+    if (ImGui::Button("Save As...")) {
+      requestSaveAs = true;
+    }
+    responsiveSameLine(95.0f);
+    if (ImGui::Button("Close (Ctrl+W)")) {
+      requestClose = true;
+    }
+    responsiveSameLine(120.0f);
+    if (ImGui::Button("Breakpoint (F12)")) {
+      toggleBreakpointAtCursor();
+    }
+    if (ImGui::GetContentRegionAvail().x > 180.0f) {
+      ImGui::SameLine();
+      ImGui::TextDisabled("| Ln %d, Col %d | %d lines", getCursorLine(), getCursorColumn(), editor_.GetTotalLines());
+    }
   }
 
   ImGui::Separator();
 
-  // Render real-time syntax-highlighted editor taking full remaining available space
   ImVec2 avail = ImGui::GetContentRegionAvail();
   if (avail.x < 50.0f) avail.x = 50.0f;
   if (avail.y < 50.0f) avail.y = 50.0f;
-  editor_.Render("CodeEditorArea", avail);
+
+  if (hasFileOpen_) {
+    // Render real-time syntax-highlighted editor taking full remaining available space
+    editor_.Render("CodeEditorArea", avail);
+  } else {
+    // Clean, professional MATLAB-like empty state (no unsaved file open by default)
+    float blockHeight = 110.0f;
+    float startY = ImGui::GetCursorPosY() + std::max((avail.y - blockHeight) * 0.35f, 20.0f);
+    ImGui::SetCursorPosY(startY);
+
+    const char* line1 = "No file currently open.";
+    float w1 = ImGui::CalcTextSize(line1).x;
+    ImGui::SetCursorPosX((avail.x - w1) * 0.5f);
+    ImGui::TextDisabled("%s", line1);
+
+    const char* line2 = "Click a script (.m) in Current Folder, or create a new file to begin editing.";
+    float w2 = ImGui::CalcTextSize(line2).x;
+    ImGui::SetCursorPosX((avail.x - w2) * 0.5f);
+    ImGui::TextDisabled("%s", line2);
+
+    ImGui::Spacing();
+    ImGui::Spacing();
+
+    float btnW = 120.0f;
+    float totalBtnW = btnW * 2 + ImGui::GetStyle().ItemSpacing.x;
+    ImGui::SetCursorPosX((avail.x - totalBtnW) * 0.5f);
+    if (ImGui::Button("New Script", ImVec2(btnW, 0))) {
+      requestNew = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Open File...", ImVec2(btnW, 0))) {
+      requestOpen = true;
+    }
+  }
 
   ImGui::End();
 }

@@ -23,28 +23,28 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d
     ImGui::StyleColorsDark();
     ImPlot::StyleColorsDark();
 
-    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.11f, 0.12f, 0.14f, 1.00f);
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.12f, 0.13f, 0.15f, 1.00f);
     style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.15f, 0.16f, 0.18f, 1.00f);
-    style.Colors[ImGuiCol_Header] = ImVec4(0.20f, 0.25f, 0.32f, 1.00f);
-    style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.28f, 0.35f, 0.44f, 1.00f);
-    style.Colors[ImGuiCol_Button] = ImVec4(0.22f, 0.26f, 0.32f, 1.00f);
-    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.30f, 0.36f, 0.44f, 1.00f);
-    style.Colors[ImGuiCol_Tab] = ImVec4(0.16f, 0.18f, 0.22f, 1.00f);
-    style.Colors[ImGuiCol_TabSelected] = ImVec4(0.00f, 0.48f, 0.80f, 1.00f); // MATLAB Active Blue
-    style.Colors[ImGuiCol_TabHovered] = ImVec4(0.32f, 0.38f, 0.46f, 1.00f);
-    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.17f, 0.20f, 1.00f);
+    style.Colors[ImGuiCol_Header] = ImVec4(0.20f, 0.24f, 0.30f, 1.00f);
+    style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.26f, 0.32f, 0.40f, 1.00f);
+    style.Colors[ImGuiCol_Button] = ImVec4(0.20f, 0.23f, 0.28f, 1.00f);
+    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.28f, 0.34f, 0.42f, 1.00f);
+    style.Colors[ImGuiCol_Tab] = ImVec4(0.15f, 0.17f, 0.20f, 1.00f);
+    style.Colors[ImGuiCol_TabSelected] = ImVec4(0.00f, 0.45f, 0.74f, 1.00f); // MATLAB Active Blue (#0072BD)
+    style.Colors[ImGuiCol_TabHovered] = ImVec4(0.28f, 0.34f, 0.42f, 1.00f);
+    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.18f, 0.21f, 1.00f);
     style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.22f, 0.24f, 0.28f, 1.00f);
-    style.Colors[ImGuiCol_Text] = ImVec4(0.92f, 0.93f, 0.95f, 1.00f);
+    style.Colors[ImGuiCol_Text] = ImVec4(0.86f, 0.88f, 0.90f, 1.00f);
     style.Colors[ImGuiCol_Border] = ImVec4(0.24f, 0.26f, 0.30f, 0.80f);
 
     // High Contrast Visible Grid for ImPlot
     ImPlotStyle& pstyle = ImPlot::GetStyle();
-    pstyle.Colors[ImPlotCol_PlotBg] = ImVec4(0.08f, 0.09f, 0.11f, 1.0f);
-    pstyle.Colors[ImPlotCol_PlotBorder] = ImVec4(0.35f, 0.38f, 0.45f, 0.85f);
-    pstyle.Colors[ImPlotCol_AxisGrid] = ImVec4(0.90f, 0.92f, 0.98f, 0.32f);    // Crisp white/cyan grid
-    pstyle.MinorAlpha = 0.40f;
+    pstyle.Colors[ImPlotCol_PlotBg] = ImVec4(0.09f, 0.10f, 0.12f, 1.0f);
+    pstyle.Colors[ImPlotCol_PlotBorder] = ImVec4(0.35f, 0.38f, 0.44f, 0.85f);
+    pstyle.Colors[ImPlotCol_AxisGrid] = ImVec4(0.85f, 0.88f, 0.92f, 0.28f);    // Crisp visible grid
+    pstyle.MinorAlpha = 0.35f;
     pstyle.MajorGridSize = ImVec2(1.2f, 1.2f);
-    pstyle.Colors[ImPlotCol_AxisText] = ImVec4(0.85f, 0.88f, 0.92f, 1.0f);
+    pstyle.Colors[ImPlotCol_AxisText] = ImVec4(0.84f, 0.86f, 0.90f, 1.0f);
 
     if (editor) editor->setDarkMode(true);
     if (plot2d) plot2d->setDarkMode(true);
@@ -69,20 +69,24 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d
     ImGui::StyleColorsLight();
     ImPlot::StyleColorsLight();
 
-    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.95f, 0.95f, 0.96f, 1.00f);
-    style.Colors[ImGuiCol_Header] = ImVec4(0.85f, 0.90f, 0.95f, 1.00f);
-    style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.78f, 0.86f, 0.94f, 1.00f);
-    style.Colors[ImGuiCol_Button] = ImVec4(0.88f, 0.91f, 0.94f, 1.00f);
-    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.78f, 0.85f, 0.92f, 1.00f);
-    style.Colors[ImGuiCol_Tab] = ImVec4(0.88f, 0.90f, 0.92f, 1.00f);
-    style.Colors[ImGuiCol_TabSelected] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
-    style.Colors[ImGuiCol_TabHovered] = ImVec4(0.94f, 0.96f, 0.98f, 1.00f);
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.94f, 0.94f, 0.95f, 1.00f);
+    style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.90f, 0.90f, 0.92f, 1.00f);
+    style.Colors[ImGuiCol_Header] = ImVec4(0.84f, 0.89f, 0.95f, 1.00f);
+    style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.76f, 0.85f, 0.94f, 1.00f);
+    style.Colors[ImGuiCol_Button] = ImVec4(0.88f, 0.90f, 0.93f, 1.00f);
+    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.78f, 0.85f, 0.93f, 1.00f);
+    style.Colors[ImGuiCol_Tab] = ImVec4(0.87f, 0.89f, 0.92f, 1.00f);
+    style.Colors[ImGuiCol_TabSelected] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f); // Clean white tab
+    style.Colors[ImGuiCol_TabHovered] = ImVec4(0.93f, 0.95f, 0.98f, 1.00f);
+    style.Colors[ImGuiCol_Text] = ImVec4(0.12f, 0.12f, 0.12f, 1.00f);
+    style.Colors[ImGuiCol_Border] = ImVec4(0.78f, 0.80f, 0.84f, 0.85f);
 
     ImPlotStyle& pstyle = ImPlot::GetStyle();
-    pstyle.Colors[ImPlotCol_PlotBg] = ImVec4(0.98f, 0.98f, 0.99f, 1.0f);
+    pstyle.Colors[ImPlotCol_PlotBg] = ImVec4(1.00f, 1.00f, 1.00f, 1.0f);
     pstyle.Colors[ImPlotCol_PlotBorder] = ImVec4(0.60f, 0.62f, 0.68f, 0.9f);
-    pstyle.Colors[ImPlotCol_AxisGrid] = ImVec4(0.20f, 0.22f, 0.28f, 0.32f); // Visible dark grid
+    pstyle.Colors[ImPlotCol_AxisGrid] = ImVec4(0.20f, 0.22f, 0.28f, 0.28f); // Visible dark grid
     pstyle.MinorAlpha = 0.35f;
+    pstyle.Colors[ImPlotCol_AxisText] = ImVec4(0.12f, 0.12f, 0.12f, 1.0f);
 
     if (editor) editor->setDarkMode(false);
     if (plot2d) plot2d->setDarkMode(false);
@@ -121,8 +125,14 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
 
         ImGui::Spacing();
         float currentSize = fontMgr.fontSize();
-        if (ImGui::SliderFloat("Font Size", &currentSize, 12.0f, 28.0f, "%.0f px")) {
+        if (ImGui::SliderFloat("Font Size", &currentSize, 11.0f, 28.0f, "%.0f px")) {
           fontMgr.setFontSize(currentSize);
+        }
+
+        ImGui::Spacing();
+        float currentScale = ImGui::GetIO().FontGlobalScale;
+        if (ImGui::SliderFloat("Global UI & Font Scale", &currentScale, 0.75f, 2.0f, "%.2fx")) {
+          ImGui::GetIO().FontGlobalScale = currentScale;
         }
 
         ImGui::Spacing();

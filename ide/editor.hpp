@@ -12,11 +12,15 @@ public:
   void setText(const std::string& text);
   std::string getText() const;
   void clear();
+  void newFile(const std::string& path = "untitled.m");
 
   void render(const char* title, bool* p_open = nullptr);
 
   void setDarkMode(bool dark);
   void setShowLineNumbers(bool show);
+
+  // File state
+  bool hasFileOpen() const { return hasFileOpen_; }
 
   // Selection & text inspection for function keys (F9, etc.)
   bool hasSelection() const { return editor_.HasSelection(); }
@@ -62,7 +66,8 @@ private:
   TextEditor editor_;
   bool isDark_ = true;
   bool isModified_ = false;
-  std::string filePath_ = "untitled.m";
+  bool hasFileOpen_ = false;
+  std::string filePath_ = "";
   std::unordered_set<int> breakpoints_;
 };
 

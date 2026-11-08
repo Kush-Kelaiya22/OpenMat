@@ -425,10 +425,10 @@ void App::drawToolstrip() {
       if (ImGui::MenuItem("Open File...", "Ctrl+O")) {
         actionOpenFile();
       }
-      if (ImGui::MenuItem("Save", "Ctrl+S")) {
+      if (ImGui::MenuItem("Save", "Ctrl+S", false, editor_.hasFileOpen())) {
         actionSaveFile();
       }
-      if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S")) {
+      if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S", false, editor_.hasFileOpen())) {
         std::string name = std::filesystem::path(editor_.getFilePath()).filename().string();
         if (name.empty()) name = "untitled.m";
 #ifdef _WIN32
@@ -438,7 +438,7 @@ void App::drawToolstrip() {
 #endif
         showSaveAsModal_ = true;
       }
-      if (ImGui::MenuItem("Close File", "Ctrl+W")) {
+      if (ImGui::MenuItem("Close File", "Ctrl+W", false, editor_.hasFileOpen())) {
         actionCloseFile();
       }
       ImGui::Separator();
@@ -448,46 +448,26 @@ void App::drawToolstrip() {
       ImGui::EndMenu();
     }
 
-    if (ImGui::BeginMenu("HOME")) {
-      if (ImGui::MenuItem("New Script", "Ctrl+N")) {
-        actionNewFile();
-      }
-      if (ImGui::MenuItem("Open File...", "Ctrl+O")) {
-        actionOpenFile();
-      }
-      if (ImGui::MenuItem("Save Script", "Ctrl+S")) {
-        actionSaveFile();
-      }
-      if (ImGui::MenuItem("Clear Workspace")) {
-        session_.clear();
-        terminal_.printOutput("Workspace cleared.\n");
-      }
+    if (ImGui::BeginMenu("EDIT")) {
       if (ImGui::MenuItem("Clear Command Window", "Ctrl+L")) {
         terminal_.clear();
       }
-      ImGui::Separator();
-      if (ImGui::MenuItem("Preferences & Settings...", "Ctrl+,")) {
-        showSettings_ = true;
-      }
-      if (ImGui::MenuItem("Reset Desktop Layout", "Ctrl+Shift+L")) {
-        firstLayout_ = true;
+      if (ImGui::MenuItem("Clear Workspace (clear)")) {
+        session_.clear();
+        terminal_.printOutput("Workspace cleared.\n");
       }
       ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu("EDITOR")) {
-      if (ImGui::MenuItem("Run Script", "F5")) {
+      if (ImGui::MenuItem("Run Script", "F5", false, editor_.hasFileOpen())) {
         executeEditorCode();
       }
       if (ImGui::MenuItem("Evaluate Selection", "F9")) {
         executeSelectedCode();
       }
-      if (ImGui::MenuItem("Toggle Breakpoint", "F12")) {
+      if (ImGui::MenuItem("Toggle Breakpoint", "F12", false, editor_.hasFileOpen())) {
         editor_.toggleBreakpointAtCursor();
-      }
-      ImGui::Separator();
-      if (ImGui::MenuItem("Clear Code")) {
-        editor_.clear();
       }
       ImGui::EndMenu();
     }
@@ -501,41 +481,11 @@ void App::drawToolstrip() {
         plot3d_.holdState = newHold;
       }
       ImGui::Separator();
-      if (ImGui::MenuItem("2D Plot Window")) {
-        figure2dOpen_ = true;
+      if (ImGui::MenuItem("Figure 1 (2D Plot)", nullptr, figure2dOpen_)) {
+        figure2dOpen_ = !figure2dOpen_;
       }
-      if (ImGui::MenuItem("3D Surface (surf(peaks))")) {
-        executeCommandLine("peaks");
-      }
-      if (ImGui::MenuItem("3D View Window")) {
-        figure3dOpen_ = true;
-      }
-      if (ImGui::MenuItem("Toggle Active Figure", "F10")) {
+      if (ImGui::MenuItem("Figure 2 (3D View)", nullptr, figure3dOpen_)) {
         figure3dOpen_ = !figure3dOpen_;
-        figure2dOpen_ = !figure3dOpen_;
-      }
-      if (ImGui::MenuItem("Add 3D Basis Vectors")) {
-        plot3d_.addVector("X", 2.0f, 0.0f, 0.0f);
-        plot3d_.addVector("Y", 0.0f, 2.0f, 0.0f);
-        plot3d_.addVector("Z", 0.0f, 0.0f, 2.0f);
-        figure3dOpen_ = true;
-      }
-      ImGui::Separator();
-      if (ImGui::MenuItem("Save 2D Graph as Image (PNG)")) {
-        plot2d_.saveImage("plot2d.png");
-        figure2dOpen_ = true;
-      }
-      if (ImGui::MenuItem("Save 2D Sweep Video (AVI)")) {
-        plot2d_.startSweepAnimation("plot2d_sweep.avi", 120, 30);
-        figure2dOpen_ = true;
-      }
-      if (ImGui::MenuItem("Save 3D View as Image (PNG)")) {
-        plot3d_.saveImage("plot3d.png");
-        figure3dOpen_ = true;
-      }
-      if (ImGui::MenuItem("Save 3D 360 Turntable Video (AVI)")) {
-        plot3d_.startTurntableRecording("plot3d_turntable.avi", 120, 30);
-        figure3dOpen_ = true;
       }
       ImGui::Separator();
       if (ImGui::MenuItem("Clear All Plots (clf)")) {
@@ -549,26 +499,8 @@ void App::drawToolstrip() {
 
     if (ImGui::BeginMenu("VIEW")) {
       bool isDark = (settings_.currentTheme() == UITheme::DarkMode);
-      if (ImGui::MenuItem("Dark Mode", "Ctrl+Shift+D", isDark)) {
+      if (ImGui::MenuItem("Dark Theme", "Ctrl+Shift+D", isDark)) {
         settings_.applyTheme(isDark ? UITheme::MatlabLight : UITheme::DarkMode, &editor_, &plot2d_, &plot3d_);
-      }
-      if (ImGui::MenuItem("Toggle 2D Grid", "Ctrl+Shift+G", plot2d_.showGrid)) {
-        plot2d_.showGrid = !plot2d_.showGrid;
-      }
-      if (ImGui::MenuItem("Toggle 3D Grid", nullptr, plot3d_.showGrid)) {
-        plot3d_.showGrid = !plot3d_.showGrid;
-      }
-      if (ImGui::MenuItem("Toggle 3D Box", nullptr, plot3d_.showBox)) {
-        plot3d_.showBox = !plot3d_.showBox;
-      }
-      ImGui::Separator();
-      if (ImGui::MenuItem("Zoom In Active Graph", "+")) {
-        if (figure3dOpen_) plot3d_.zoomIn(1.25f);
-        else plot2d_.zoomBy(1.25);
-      }
-      if (ImGui::MenuItem("Zoom Out Active Graph", "-")) {
-        if (figure3dOpen_) plot3d_.zoomOut(1.25f);
-        else plot2d_.zoomBy(0.80);
       }
       ImGui::Separator();
       if (ImGui::MenuItem("Reset Desktop Layout", "Ctrl+Shift+L")) {
@@ -589,17 +521,6 @@ void App::drawToolstrip() {
         terminal_.printOutput(std::string("OpenMat ") + std::string(openmat::version()) + " - High-Performance C++20 Technical Computing Engine\n");
       }
       ImGui::EndMenu();
-    }
-
-    // Direct Quick-action buttons in MenuBar
-    if (ImGui::MenuItem(" Help (F1) ")) {
-      showHelpModal_ = true;
-    }
-    if (ImGui::MenuItem(" Run (F5) ")) {
-      executeEditorCode();
-    }
-    if (ImGui::MenuItem(" Eval (F9) ")) {
-      executeSelectedCode();
     }
 
     // Right-aligned hardware status (only rendered if horizontal space is available without overlapping)
@@ -662,7 +583,7 @@ void App::actionNewFile() {
     pendingAction_ = PendingAction::NewFile;
     showCloseConfirmModal_ = true;
   } else {
-    editor_.clear();
+    editor_.newFile();
     terminal_.printOutput("New script created.\n");
   }
 }
@@ -735,7 +656,7 @@ void App::actionCloseFile() {
 void App::executePendingAction() {
   switch (pendingAction_) {
     case PendingAction::NewFile:
-      editor_.clear();
+      editor_.newFile();
       terminal_.printOutput("New script created.\n");
       break;
     case PendingAction::OpenFile:
@@ -1207,12 +1128,12 @@ void App::drawCurrentFolder() {
       ImGui::TableNextColumn();
 
       std::string label = (it.isDir ? "[DIR] " : "      ") + it.name;
-      bool isSelected = false;
+      bool isSelected = (!it.isDir && editor_.hasFileOpen() && editor_.getFilePath() == it.fullPath);
 
       std::string rowId = it.name + "##row" + std::to_string(i);
       if (ImGui::Selectable(label.c_str(), isSelected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick)) {
-        if (ImGui::IsMouseDoubleClicked(0)) {
-          if (it.isDir) {
+        if (it.isDir) {
+          if (ImGui::IsMouseDoubleClicked(0)) {
             // cd into folder
             currentFolder_ = fs::canonical(it.fullPath, ec);
             fs::current_path(currentFolder_, ec);
@@ -1223,10 +1144,10 @@ void App::drawCurrentFolder() {
             strncpy(folderPathInputBuf_, s.c_str(), sizeof(folderPathInputBuf_) - 1);
 #endif
             session_.eval("cd('" + s + "');");
-          } else {
-            // Open file in Editor
-            actionOpenFile(it.fullPath);
           }
+        } else {
+          // Load file into Editor when clicked
+          actionOpenFile(it.fullPath);
         }
       }
 
@@ -1359,6 +1280,10 @@ void App::executeCommandLine(const std::string& line) {
 }
 
 void App::executeEditorCode() {
+  if (!editor_.hasFileOpen()) {
+    terminal_.printOutput("Error: No script is currently open in the Editor.\n", true);
+    return;
+  }
   std::string code = editor_.getText();
   if (code.empty()) return;
 

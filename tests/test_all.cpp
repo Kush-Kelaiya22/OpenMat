@@ -11,7 +11,10 @@ using namespace openmat;
 
 TEST(OpenMatCore, Version) {
   EXPECT_FALSE(version().empty());
-  EXPECT_EQ(version(), "0.1.0-alpha");
+  EXPECT_EQ(version(), "1.0.0");
+  EXPECT_EQ(VERSION_MAJOR, 1);
+  EXPECT_EQ(VERSION_MINOR, 0);
+  EXPECT_EQ(VERSION_PATCH, 0);
 }
 
 TEST(OpenMatDims, BasicDimensions) {
