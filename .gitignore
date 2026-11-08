@@ -4,6 +4,7 @@ out/
 .vscode/
 *.user
 openmat_layout.ini
+*.ini
 compile_commands.json
 *.log
 *.tmp
