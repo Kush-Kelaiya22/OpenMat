@@ -3,12 +3,27 @@
 #include <algorithm>
 #include <sstream>
 #include <iomanip>
+#include <array>
+#include <cstdio>
 
 namespace openmat::ide {
 
 namespace {
 
 constexpr float DEG_TO_RAD = 3.14159265358979323846f / 180.0f;
+
+double calculateNiceStep(double range, int maxTicks = 6) {
+  if (range <= 1e-9) return 1.0;
+  double roughStep = range / (double)std::max(1, maxTicks);
+  double exponent = std::floor(std::log10(roughStep));
+  double fraction = roughStep / std::pow(10.0, exponent);
+  double niceFraction;
+  if (fraction < 1.5) niceFraction = 1.0;
+  else if (fraction < 3.0) niceFraction = 2.0;
+  else if (fraction < 7.0) niceFraction = 5.0;
+  else niceFraction = 10.0;
+  return niceFraction * std::pow(10.0, exponent);
+}
 
 } // namespace
 
@@ -343,6 +358,319 @@ ImVec2 Plot3D::project(float x, float y, float z, ImVec2 center, float scale) co
   float camY = -cosAz * sinEl * x - sinAz * sinEl * y + cosEl * z;
 
   return ImVec2(center.x + pan.x + camX * scale, center.y + pan.y - camY * scale);
+}
+
+void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale,
+                                float minX, float maxX, float minY, float maxY, float minZ, float maxZ) {
+  // 1. Camera View Vector in World Space
+  float az = azimuth * DEG_TO_RAD;
+  float el = elevation * DEG_TO_RAD;
+
+  float cosAz = std::cos(az), sinAz = std::sin(az);
+  float cosEl = std::cos(el), sinEl = std::sin(el);
+
+  // Direction vector pointing from origin towards camera eye
+  float vx = -sinAz * cosEl;
+  float vy = -cosAz * cosEl;
+  float vz = sinEl;
+
+  // 2. Select the 3 Back Planes:
+  // For each axis, pick the bounding face furthest along camera view direction (in background).
+  // If camera is at +X (vx >= 0), back plane is minX; if at -X (vx < 0), back plane is maxX.
+  float backX = (vx >= 0.0f) ? minX : maxX;
+  float backY = (vy >= 0.0f) ? minY : maxY;
+  float backZ = (vz >= 0.0f) ? minZ : maxZ;
+
+  float frontX = (backX == minX) ? maxX : minX;
+  float frontY = (backY == minY) ? maxY : minY;
+  float frontZ = (backZ == minZ) ? maxZ : minZ;
+
+  float spanX = maxX - minX;
+  float spanY = maxY - minY;
+  float spanZ = maxZ - minZ;
+  if (spanX <= 1e-4f) spanX = 1.0f;
+  if (spanY <= 1e-4f) spanY = 1.0f;
+  if (spanZ <= 1e-4f) spanZ = 1.0f;
+
+  // 3. Dynamic step calculation reflecting current zoom
+  double stepX = calculateNiceStep(spanX / (double)std::max(0.1f, zoom), 6);
+  double stepY = calculateNiceStep(spanY / (double)std::max(0.1f, zoom), 6);
+  double stepZ = calculateNiceStep(spanZ / (double)std::max(0.1f, zoom), 6);
+
+  // Palette and Styling
+  ImU32 fillXY = isDark_ ? IM_COL32(24, 27, 34, showPlaneFills ? 175 : 0) : IM_COL32(240, 243, 248, showPlaneFills ? 180 : 0);
+  ImU32 fillXZ = isDark_ ? IM_COL32(21, 24, 31, showPlaneFills ? 185 : 0) : IM_COL32(234, 238, 244, showPlaneFills ? 190 : 0);
+  ImU32 fillYZ = isDark_ ? IM_COL32(19, 22, 28, showPlaneFills ? 195 : 0) : IM_COL32(228, 233, 240, showPlaneFills ? 200 : 0);
+
+  ImU32 borderCol = isDark_ ? IM_COL32(80, 90, 110, 230) : IM_COL32(165, 175, 190, 240);
+  ImU32 seamCol   = isDark_ ? IM_COL32(115, 130, 155, 255) : IM_COL32(130, 145, 165, 255);
+  ImU32 gridCol   = isDark_ ? IM_COL32(65, 75, 95, 110) : IM_COL32(185, 195, 210, 140);
+  ImU32 majorCol  = isDark_ ? IM_COL32(95, 108, 130, 180) : IM_COL32(150, 162, 180, 200);
+  ImU32 tickTextCol = isDark_ ? IM_COL32(215, 222, 235, 240) : IM_COL32(40, 45, 55, 240);
+
+  ImU32 axisColX = IM_COL32(240, 75, 75, 255);
+  ImU32 axisColY = IM_COL32(50, 205, 80, 255);
+  ImU32 axisColZ = IM_COL32(55, 155, 255, 255);
+
+  // 4. Construct the 3 Planes with Depth for Painter's Sorting
+  struct PlaneDef {
+    int id; // 0 = XY, 1 = XZ, 2 = YZ
+    float distFromCam;
+  };
+
+  // Center of each plane
+  float cXY_x = (minX + maxX) * 0.5f, cXY_y = (minY + maxY) * 0.5f, cXY_z = backZ;
+  float cXZ_x = (minX + maxX) * 0.5f, cXZ_y = backY, cXZ_z = (minZ + maxZ) * 0.5f;
+  float cYZ_x = backX, cYZ_y = (minY + maxY) * 0.5f, cYZ_z = (minZ + maxZ) * 0.5f;
+
+  float dXY = -(cXY_x * vx + cXY_y * vy + cXY_z * vz);
+  float dXZ = -(cXZ_x * vx + cXZ_y * vy + cXZ_z * vz);
+  float dYZ = -(cYZ_x * vx + cYZ_y * vy + cYZ_z * vz);
+
+  std::array<PlaneDef, 3> planeOrder = {
+    PlaneDef{0, dXY},
+    PlaneDef{1, dXZ},
+    PlaneDef{2, dYZ}
+  };
+
+  // Sort descending: largest distance from camera (furthest back) drawn first
+  std::sort(planeOrder.begin(), planeOrder.end(), [](const PlaneDef& a, const PlaneDef& b) {
+    return a.distFromCam > b.distFromCam;
+  });
+
+  // Lambda to draw a plane background and its interior mesh
+  auto drawPlaneBackgroundAndGrid = [&](int planeId) {
+    if (planeId == 0) {
+      // -------------------------------------------------------------
+      // PLANE 0: XY Plane at z = backZ (Floor or Ceiling)
+      // -------------------------------------------------------------
+      ImVec2 p0 = project(minX, minY, backZ, center, scale);
+      ImVec2 p1 = project(maxX, minY, backZ, center, scale);
+      ImVec2 p2 = project(maxX, maxY, backZ, center, scale);
+      ImVec2 p3 = project(minX, maxY, backZ, center, scale);
+
+      if (showPlaneFills) {
+        drawList->AddQuadFilled(p0, p1, p2, p3, fillXY);
+      }
+      drawList->AddQuad(p0, p1, p2, p3, borderCol, 1.2f);
+
+      // Grid Lines on XY Plane
+      if (showGrid) {
+        // Grid lines parallel to Y (fixed X)
+        double startX = std::floor(minX / stepX) * stepX;
+        double endX = std::ceil(maxX / stepX) * stepX;
+        for (double gx = startX; gx <= endX + stepX * 0.01; gx += stepX) {
+          if (gx < minX - 1e-4 || gx > maxX + 1e-4) continue;
+          bool isZero = (std::abs(gx) < stepX * 0.25);
+          ImVec2 a = project((float)gx, minY, backZ, center, scale);
+          ImVec2 b = project((float)gx, maxY, backZ, center, scale);
+          drawList->AddLine(a, b, isZero ? majorCol : gridCol, isZero ? 1.8f : 1.0f);
+        }
+
+        // Grid lines parallel to X (fixed Y)
+        double startY = std::floor(minY / stepY) * stepY;
+        double endY = std::ceil(maxY / stepY) * stepY;
+        for (double gy = startY; gy <= endY + stepY * 0.01; gy += stepY) {
+          if (gy < minY - 1e-4 || gy > maxY + 1e-4) continue;
+          bool isZero = (std::abs(gy) < stepY * 0.25);
+          ImVec2 a = project(minX, (float)gy, backZ, center, scale);
+          ImVec2 b = project(maxX, (float)gy, backZ, center, scale);
+          drawList->AddLine(a, b, isZero ? majorCol : gridCol, isZero ? 1.8f : 1.0f);
+        }
+      }
+
+      // Subtle Watermark Badge
+      ImVec2 tagPos = project((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, backZ, center, scale);
+      drawList->AddText(ImVec2(tagPos.x - 24.0f, tagPos.y - 7.0f),
+                        isDark_ ? IM_COL32(130, 140, 160, 50) : IM_COL32(110, 120, 140, 60),
+                        "XY Plane");
+    }
+    else if (planeId == 1) {
+      // -------------------------------------------------------------
+      // PLANE 1: XZ Plane at y = backY
+      // -------------------------------------------------------------
+      ImVec2 p0 = project(minX, backY, minZ, center, scale);
+      ImVec2 p1 = project(maxX, backY, minZ, center, scale);
+      ImVec2 p2 = project(maxX, backY, maxZ, center, scale);
+      ImVec2 p3 = project(minX, backY, maxZ, center, scale);
+
+      if (showPlaneFills) {
+        drawList->AddQuadFilled(p0, p1, p2, p3, fillXZ);
+      }
+      drawList->AddQuad(p0, p1, p2, p3, borderCol, 1.2f);
+
+      // Grid Lines on XZ Plane
+      if (showGrid) {
+        // Grid lines parallel to Z (fixed X)
+        double startX = std::floor(minX / stepX) * stepX;
+        double endX = std::ceil(maxX / stepX) * stepX;
+        for (double gx = startX; gx <= endX + stepX * 0.01; gx += stepX) {
+          if (gx < minX - 1e-4 || gx > maxX + 1e-4) continue;
+          bool isZero = (std::abs(gx) < stepX * 0.25);
+          ImVec2 a = project((float)gx, backY, minZ, center, scale);
+          ImVec2 b = project((float)gx, backY, maxZ, center, scale);
+          drawList->AddLine(a, b, isZero ? majorCol : gridCol, isZero ? 1.8f : 1.0f);
+        }
+
+        // Grid lines parallel to X (fixed Z)
+        double startZ = std::floor(minZ / stepZ) * stepZ;
+        double endZ = std::ceil(maxZ / stepZ) * stepZ;
+        for (double gz = startZ; gz <= endZ + stepZ * 0.01; gz += stepZ) {
+          if (gz < minZ - 1e-4 || gz > maxZ + 1e-4) continue;
+          bool isZero = (std::abs(gz) < stepZ * 0.25);
+          ImVec2 a = project(minX, backY, (float)gz, center, scale);
+          ImVec2 b = project(maxX, backY, (float)gz, center, scale);
+          drawList->AddLine(a, b, isZero ? majorCol : gridCol, isZero ? 1.8f : 1.0f);
+        }
+      }
+
+      // Subtle Watermark Badge
+      ImVec2 tagPos = project((minX + maxX) * 0.5f, backY, (minZ + maxZ) * 0.5f, center, scale);
+      drawList->AddText(ImVec2(tagPos.x - 24.0f, tagPos.y - 7.0f),
+                        isDark_ ? IM_COL32(130, 140, 160, 50) : IM_COL32(110, 120, 140, 60),
+                        "XZ Plane");
+    }
+    else if (planeId == 2) {
+      // -------------------------------------------------------------
+      // PLANE 2: YZ Plane at x = backX
+      // -------------------------------------------------------------
+      ImVec2 p0 = project(backX, minY, minZ, center, scale);
+      ImVec2 p1 = project(backX, maxY, minZ, center, scale);
+      ImVec2 p2 = project(backX, maxY, maxZ, center, scale);
+      ImVec2 p3 = project(backX, minY, maxZ, center, scale);
+
+      if (showPlaneFills) {
+        drawList->AddQuadFilled(p0, p1, p2, p3, fillYZ);
+      }
+      drawList->AddQuad(p0, p1, p2, p3, borderCol, 1.2f);
+
+      // Grid Lines on YZ Plane
+      if (showGrid) {
+        // Grid lines parallel to Z (fixed Y)
+        double startY = std::floor(minY / stepY) * stepY;
+        double endY = std::ceil(maxY / stepY) * stepY;
+        for (double gy = startY; gy <= endY + stepY * 0.01; gy += stepY) {
+          if (gy < minY - 1e-4 || gy > maxY + 1e-4) continue;
+          bool isZero = (std::abs(gy) < stepY * 0.25);
+          ImVec2 a = project(backX, (float)gy, minZ, center, scale);
+          ImVec2 b = project(backX, (float)gy, maxZ, center, scale);
+          drawList->AddLine(a, b, isZero ? majorCol : gridCol, isZero ? 1.8f : 1.0f);
+        }
+
+        // Grid lines parallel to Y (fixed Z)
+        double startZ = std::floor(minZ / stepZ) * stepZ;
+        double endZ = std::ceil(maxZ / stepZ) * stepZ;
+        for (double gz = startZ; gz <= endZ + stepZ * 0.01; gz += stepZ) {
+          if (gz < minZ - 1e-4 || gz > maxZ + 1e-4) continue;
+          bool isZero = (std::abs(gz) < stepZ * 0.25);
+          ImVec2 a = project(backX, minY, (float)gz, center, scale);
+          ImVec2 b = project(backX, maxY, (float)gz, center, scale);
+          drawList->AddLine(a, b, isZero ? majorCol : gridCol, isZero ? 1.8f : 1.0f);
+        }
+      }
+
+      // Subtle Watermark Badge
+      ImVec2 tagPos = project(backX, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f, center, scale);
+      drawList->AddText(ImVec2(tagPos.x - 24.0f, tagPos.y - 7.0f),
+                        isDark_ ? IM_COL32(130, 140, 160, 50) : IM_COL32(110, 120, 140, 60),
+                        "YZ Plane");
+    }
+  };
+
+  // Draw the 3 planes in back-to-front order
+  for (const auto& p : planeOrder) {
+    drawPlaneBackgroundAndGrid(p.id);
+  }
+
+  // 5. Draw the 3 Interior Back Corner Seams with Enhanced Depth Highlight
+  ImVec2 cornerOrigin = project(backX, backY, backZ, center, scale);
+  ImVec2 cornerTop    = project(backX, backY, frontZ, center, scale);
+  ImVec2 cornerX      = project(frontX, backY, backZ, center, scale);
+  ImVec2 cornerY      = project(backX, frontY, backZ, center, scale);
+
+  drawList->AddLine(cornerOrigin, cornerTop, seamCol, 2.0f);
+  drawList->AddLine(cornerOrigin, cornerX, seamCol, 2.0f);
+  drawList->AddLine(cornerOrigin, cornerY, seamCol, 2.0f);
+
+  // 6. Dynamic Tick Numbering & Axis Indicators along the Outer Perimeter
+  if (showPlaneNumbers) {
+    char buf[32];
+
+    // --- X Axis Numbers along front edge of XY plane (at y = frontY, z = backZ) ---
+    double startX = std::floor(minX / stepX) * stepX;
+    double endX = std::ceil(maxX / stepX) * stepX;
+    for (double gx = startX; gx <= endX + stepX * 0.01; gx += stepX) {
+      if (gx < minX - 1e-4 || gx > maxX + 1e-4) continue;
+      ImVec2 pBase = project((float)gx, frontY, backZ, center, scale);
+      float tickSign = (frontY == maxY) ? 1.0f : -1.0f;
+      ImVec2 pTick = project((float)gx, frontY + tickSign * 0.03f * spanY, backZ, center, scale);
+      drawList->AddLine(pBase, pTick, borderCol, 1.2f);
+
+      if (std::abs(gx) < 1e-9) {
+        std::snprintf(buf, sizeof(buf), "0");
+      } else if (stepX >= 1.0) {
+        std::snprintf(buf, sizeof(buf), "%.0f", gx);
+      } else if (stepX >= 0.1) {
+        std::snprintf(buf, sizeof(buf), "%.1f", gx);
+      } else {
+        std::snprintf(buf, sizeof(buf), "%.2f", gx);
+      }
+      drawList->AddText(ImVec2(pTick.x - 8.0f, pTick.y + (tickSign > 0 ? 2.0f : -16.0f)), tickTextCol, buf);
+    }
+    // +X Label
+    ImVec2 pXMax = project(maxX, frontY, backZ, center, scale);
+    drawList->AddText(ImVec2(pXMax.x + 8.0f, pXMax.y - 7.0f), axisColX, "+X");
+
+    // --- Y Axis Numbers along other front edge of XY plane (at x = frontX, z = backZ) ---
+    double startY = std::floor(minY / stepY) * stepY;
+    double endY = std::ceil(maxY / stepY) * stepY;
+    for (double gy = startY; gy <= endY + stepY * 0.01; gy += stepY) {
+      if (gy < minY - 1e-4 || gy > maxY + 1e-4) continue;
+      ImVec2 pBase = project(frontX, (float)gy, backZ, center, scale);
+      float tickSign = (frontX == maxX) ? 1.0f : -1.0f;
+      ImVec2 pTick = project(frontX + tickSign * 0.03f * spanX, (float)gy, backZ, center, scale);
+      drawList->AddLine(pBase, pTick, borderCol, 1.2f);
+
+      if (std::abs(gy) < 1e-9) {
+        std::snprintf(buf, sizeof(buf), "0");
+      } else if (stepY >= 1.0) {
+        std::snprintf(buf, sizeof(buf), "%.0f", gy);
+      } else if (stepY >= 0.1) {
+        std::snprintf(buf, sizeof(buf), "%.1f", gy);
+      } else {
+        std::snprintf(buf, sizeof(buf), "%.2f", gy);
+      }
+      drawList->AddText(ImVec2(pTick.x + (tickSign > 0 ? 4.0f : -24.0f), pTick.y - 7.0f), tickTextCol, buf);
+    }
+    // +Y Label
+    ImVec2 pYMax = project(frontX, maxY, backZ, center, scale);
+    drawList->AddText(ImVec2(pYMax.x + 8.0f, pYMax.y - 7.0f), axisColY, "+Y");
+
+    // --- Z Axis Numbers along front vertical edge (at x = frontX, y = backY, z = gz) ---
+    double startZ = std::floor(minZ / stepZ) * stepZ;
+    double endZ = std::ceil(maxZ / stepZ) * stepZ;
+    for (double gz = startZ; gz <= endZ + stepZ * 0.01; gz += stepZ) {
+      if (gz < minZ - 1e-4 || gz > maxZ + 1e-4) continue;
+      ImVec2 pBase = project(frontX, backY, (float)gz, center, scale);
+      float tickSign = (frontX == maxX) ? 1.0f : -1.0f;
+      ImVec2 pTick = project(frontX + tickSign * 0.03f * spanX, backY, (float)gz, center, scale);
+      drawList->AddLine(pBase, pTick, borderCol, 1.2f);
+
+      if (std::abs(gz) < 1e-9) {
+        std::snprintf(buf, sizeof(buf), "0");
+      } else if (stepZ >= 1.0) {
+        std::snprintf(buf, sizeof(buf), "%.0f", gz);
+      } else if (stepZ >= 0.1) {
+        std::snprintf(buf, sizeof(buf), "%.1f", gz);
+      } else {
+        std::snprintf(buf, sizeof(buf), "%.2f", gz);
+      }
+      drawList->AddText(ImVec2(pTick.x - 30.0f, pTick.y - 7.0f), tickTextCol, buf);
+    }
+    // +Z Label
+    ImVec2 pZMax = project(frontX, backY, maxZ, center, scale);
+    drawList->AddText(ImVec2(pZMax.x - 22.0f, pZMax.y - 18.0f), axisColZ, "+Z");
+  }
 }
 
 void Plot3D::drawGridAndBox(ImDrawList* drawList, ImVec2 center, float scale,
@@ -778,7 +1106,11 @@ void Plot3D::render(const char* title, bool* p_open) {
     colormap = static_cast<Colormap>(currentCmap);
   }
   responsiveSameLine(85.0f);
-  ImGui::Checkbox("Desmos 3D", &desmosStyleAxes);
+  ImGui::Checkbox("3 Planes", &showBackdropPlanes);
+  responsiveSameLine(60.0f);
+  ImGui::Checkbox("Fill", &showPlaneFills);
+  responsiveSameLine(65.0f);
+  ImGui::Checkbox("Numbers", &showPlaneNumbers);
   responsiveSameLine(60.0f);
   ImGui::Checkbox("Grid", &showGrid);
   responsiveSameLine(60.0f);
@@ -988,19 +1320,60 @@ void Plot3D::render(const char* title, bool* p_open) {
     }
   }
 
-  // Compute geometry bounding box
-  float minX = -3.0f, maxX = 3.0f, minY = -3.0f, maxY = 3.0f, minZ = -3.0f, maxZ = 3.0f;
+  // Compute comprehensive geometry bounding box (surface, curves, and vectors)
+  float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+  bool hasBounds = false;
+
   if (surface_.rows > 1 && surface_.cols > 1 && !surface_.X.empty()) {
-    minX = (float)*std::min_element(surface_.X.begin(), surface_.X.end());
-    maxX = (float)*std::max_element(surface_.X.begin(), surface_.X.end());
-    minY = (float)*std::min_element(surface_.Y.begin(), surface_.Y.end());
-    maxY = (float)*std::max_element(surface_.Y.begin(), surface_.Y.end());
-    minZ = (float)surface_.minZ;
-    maxZ = (float)surface_.maxZ;
+    minX = std::min(minX, (float)*std::min_element(surface_.X.begin(), surface_.X.end()));
+    maxX = std::max(maxX, (float)*std::max_element(surface_.X.begin(), surface_.X.end()));
+    minY = std::min(minY, (float)*std::min_element(surface_.Y.begin(), surface_.Y.end()));
+    maxY = std::max(maxY, (float)*std::max_element(surface_.Y.begin(), surface_.Y.end()));
+    minZ = std::min(minZ, (float)surface_.minZ);
+    maxZ = std::max(maxZ, (float)surface_.maxZ);
+    hasBounds = true;
   }
 
-  // 1. Draw 3D Visible Grid and Bounding Box
-  if (desmosStyleAxes) {
+  for (const auto& c : curves_) {
+    for (size_t i = 0; i < c.x.size(); ++i) {
+      minX = std::min(minX, (float)c.x[i]);
+      maxX = std::max(maxX, (float)c.x[i]);
+      minY = std::min(minY, (float)c.y[i]);
+      maxY = std::max(maxY, (float)c.y[i]);
+      minZ = std::min(minZ, (float)c.z[i]);
+      maxZ = std::max(maxZ, (float)c.z[i]);
+      hasBounds = true;
+    }
+  }
+
+  for (const auto& v : vectors_) {
+    minX = std::min({minX, v.ox, v.ox + v.u});
+    maxX = std::max({maxX, v.ox, v.ox + v.u});
+    minY = std::min({minY, v.oy, v.oy + v.v});
+    maxY = std::max({maxY, v.oy, v.oy + v.v});
+    minZ = std::min({minZ, v.oz, v.oz + v.w});
+    maxZ = std::max({maxZ, v.oz, v.oz + v.w});
+    hasBounds = true;
+  }
+
+  if (!hasBounds) {
+    minX = -3.0f; maxX = 3.0f;
+    minY = -3.0f; maxY = 3.0f;
+    minZ = -3.0f; maxZ = 3.0f;
+  } else {
+    // Add 8% margin padding so plots are nicely centered inside the planes
+    float padX = (maxX > minX) ? (maxX - minX) * 0.08f : 0.5f;
+    float padY = (maxY > minY) ? (maxY - minY) * 0.08f : 0.5f;
+    float padZ = (maxZ > minZ) ? (maxZ - minZ) * 0.08f : 0.5f;
+    minX -= padX; maxX += padX;
+    minY -= padY; maxY += padY;
+    minZ -= padZ; maxZ += padZ;
+  }
+
+  // 1. Draw 3D Dynamic Backdrop Planes (or Desmos / Box styles if selected)
+  if (showBackdropPlanes) {
+    drawBackdropPlanes(drawList, center, scale, minX, maxX, minY, maxY, minZ, maxZ);
+  } else if (desmosStyleAxes) {
     drawDesmosAxesAndGrid(drawList, center, scale, minX, maxX, minY, maxY, minZ, maxZ);
   } else if (showGrid || showBox) {
     drawGridAndBox(drawList, center, scale, minX, maxX, minY, maxY, minZ, maxZ);

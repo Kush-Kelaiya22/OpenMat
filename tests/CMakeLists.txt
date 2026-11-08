@@ -25,4 +25,21 @@ if(OPENMAT_BUILD_IDE)
     GTest::gtest_main
   )
   gtest_discover_tests(test_plot2d_gui)
+
+  add_executable(test_plot3d_gui
+    test_plot3d_gui.cpp
+    ../ide/plot3d.cpp
+    ../ide/media_export.cpp
+  )
+  target_include_directories(test_plot3d_gui PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../ide
+    ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb
+  )
+  target_link_libraries(test_plot3d_gui PRIVATE
+    openmat_core
+    imgui
+    implot
+    GTest::gtest_main
+  )
+  gtest_discover_tests(test_plot3d_gui)
 endif()

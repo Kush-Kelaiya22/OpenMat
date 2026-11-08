@@ -185,10 +185,16 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
         ImGui::Spacing();
 
         ImGui::TextUnformatted("3D Visualization Defaults:");
-        ImGui::Checkbox("3D Grid Lines Visible", &plot3d.showGrid);
-        ImGui::SameLine(180.0f);
-        ImGui::Checkbox("3D Bounding Box", &plot3d.showBox);
+        ImGui::Checkbox("3 Dynamic Backdrop Planes (XY, XZ, YZ)", &plot3d.showBackdropPlanes);
         ImGui::SameLine(330.0f);
+        ImGui::Checkbox("Backdrop Acrylic Fill", &plot3d.showPlaneFills);
+
+        ImGui::Checkbox("Dynamic Plane Tick Numbers", &plot3d.showPlaneNumbers);
+        ImGui::SameLine(330.0f);
+        ImGui::Checkbox("3D Grid Lines Visible", &plot3d.showGrid);
+
+        ImGui::Checkbox("3D Bounding Box", &plot3d.showBox);
+        ImGui::SameLine(180.0f);
         ImGui::Checkbox("Lighting", &plot3d.enableLighting);
 
         ImGui::Checkbox("Show 3D Orientation Triad", &plot3d.showTriad);

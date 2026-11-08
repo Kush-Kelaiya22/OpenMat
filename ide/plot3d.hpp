@@ -85,8 +85,11 @@ public:
   bool showColorbar = true;
   bool showTriad = true;
   bool showGrid = true;
-  bool showBox = false;         // Default to clean open Desmos style instead of closed box
-  bool desmosStyleAxes = true;  // Desmos 3D origin axes + 3D coordinate numbers + ground disc
+  bool showBox = false;           // Default to clean open Desmos style instead of closed box
+  bool showBackdropPlanes = true; // 3 Dynamic backdrop planes (XY, XZ, YZ) always rendered at back of plot
+  bool showPlaneFills = true;     // Acrylic flat shade fill for the 3 planes
+  bool showPlaneNumbers = true;   // Dynamic tick numbering along plane edges
+  bool desmosStyleAxes = false;   // Desmos 3D origin axes + 3D coordinate numbers + ground disc
   bool dualToneShading = true;  // Desmos 3D dual-tone (underside) shading
   bool specularGloss = true;    // Desmos 3D silky specular highlight
   bool showMeshOverlay = true;  // Desmos 3D contour lines on surface
@@ -123,6 +126,8 @@ public:
 private:
   ImU32 getColorForHeight(double normalized, float lightingFactor = 1.0f, bool isBackface = false, float spec = 0.0f) const;
   ImVec2 project(float x, float y, float z, ImVec2 center, float scale) const;
+  void drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale,
+                          float minX, float maxX, float minY, float maxY, float minZ, float maxZ);
   void drawGridAndBox(ImDrawList* drawList, ImVec2 center, float scale,
                       float minX, float maxX, float minY, float maxY, float minZ, float maxZ);
   void drawDesmosAxesAndGrid(ImDrawList* drawList, ImVec2 center, float scale,
