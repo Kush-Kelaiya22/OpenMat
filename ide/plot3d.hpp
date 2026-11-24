@@ -98,6 +98,10 @@ public:
   float zScale = 1.0f;          // Vertical exaggeration (0.1x to 5.0x)
   float lightAzimuth = 45.0f;   // degrees
   float lightElevation = 45.0f; // degrees
+  std::string plotTitle;
+  std::string xLabel = "X";
+  std::string yLabel = "Y";
+  std::string zLabel = "Z";
 
   // Object Rotations
   float rotAngleX = 0.0f; // degrees
@@ -129,6 +133,7 @@ public:
   bool isSeparatedWindow() const { return isUndocked_; }
 
 private:
+  void transformWorldPoint(float x, float y, float z, float& ox, float& oy, float& oz) const;
   ImU32 getColorForHeight(double normalized, float lightingFactor = 1.0f, bool isBackface = false, float spec = 0.0f) const;
   ImVec2 project(float x, float y, float z, ImVec2 center, float scale) const;
   void drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale,

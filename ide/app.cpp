@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "native_dialogs.hpp"
+#include "ui_helpers.hpp"
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -88,6 +89,28 @@ App::App() {
                                          const std::vector<double>& y, const std::vector<double>& z) {
     plot3d_.addCurve(name, x, y, z);
     figure3dOpen_ = true;
+  });
+
+  // 4. Connect plot metadata callback (title, xlabel, ylabel, zlabel, grid, axis)
+  session_.setPlotMetaCallback([this](const std::string& kind, const std::string& value) {
+    if (kind == "title") {
+      plot2d_.plotTitle = value;
+      plot3d_.plotTitle = value;
+    } else if (kind == "xlabel") {
+      plot2d_.xLabel = value;
+      plot3d_.xLabel = value;
+    } else if (kind == "ylabel") {
+      plot2d_.yLabel = value;
+      plot3d_.yLabel = value;
+    } else if (kind == "zlabel") {
+      plot3d_.zLabel = value;
+    } else if (kind == "grid") {
+      if (value == "on") { plot2d_.showGrid = true; plot3d_.showGrid = true; }
+      else if (value == "off") { plot2d_.showGrid = false; plot3d_.showGrid = false; }
+      else { plot2d_.showGrid = !plot2d_.showGrid; plot3d_.showGrid = !plot3d_.showGrid; }
+    } else if (kind == "axis") {
+      plot2d_.equalAspect = (value == "equal");
+    }
   });
 }
 
@@ -399,9 +422,11 @@ void App::drawDockspace() {
   ImGui::PopStyleVar(3);
 
   drawToolstrip();
+  drawMatlabRibbon();
 
+  float statusBarHeight = ImGui::GetFrameHeight() + 6.0f;
   ImGuiID dockspace_id = ImGui::GetID("OpenMatDockSpace");
-  ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
+  ImGui::DockSpace(dockspace_id, ImVec2(0.0f, -statusBarHeight), ImGuiDockNodeFlags_None);
 
   if (firstLayout_) {
     firstLayout_ = false;
@@ -428,6 +453,7 @@ void App::drawDockspace() {
     }
   }
 
+  drawStatusBar();
   ImGui::End();
 }
 
@@ -451,6 +477,32 @@ void App::drawToolstrip() {
       }
       if (ImGui::MenuItem("Close File", "Ctrl+W", false, editor_.hasFileOpen())) {
         actionCloseFile();
+      }
+      ImGui::Separator();
+      if (ImGui::MenuItem("Load Workspace / Equations...")) {
+        std::string chosen = openNativeFileDialog("Load Workspace & Equations", currentFolder_.string(),
+            {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
+        if (!chosen.empty()) {
+          std::string summary;
+          if (session_.loadWorkspace(chosen, &summary)) {
+            terminal_.printOutput(summary);
+            statusText_ = "Loaded workspace";
+          } else {
+            terminal_.printOutput("Error: Could not load '" + chosen + "'.\n", true);
+          }
+        }
+      }
+      if (ImGui::MenuItem("Save Workspace / Equations...")) {
+        std::string chosen = saveNativeFileDialog("Save Workspace & Equations", currentFolder_.string(), "openmat_workspace.omat",
+            {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
+        if (!chosen.empty()) {
+          if (session_.saveWorkspace(chosen)) {
+            terminal_.printOutput("Saved workspace and equations to '" + chosen + "'.\n");
+            statusText_ = "Saved workspace";
+          } else {
+            terminal_.printOutput("Error: Could not save '" + chosen + "'.\n", true);
+          }
+        }
       }
       ImGui::Separator();
       if (ImGui::MenuItem("Preferences & Settings...", "Ctrl+,")) {
@@ -565,76 +617,317 @@ void App::drawToolstrip() {
       ImGui::EndMenu();
     }
 
-    // Right-aligned hardware status (only rendered if horizontal space is available without overlapping)
-    float currentX = ImGui::GetCursorPosX();
-    float totalWidth = ImGui::GetWindowWidth();
-    float statusWidth = 320.0f;
-    if (totalWidth > currentX + statusWidth + 15.0f) {
-      ImGui::SameLine(totalWidth - statusWidth);
-      auto dev = backend::getDeviceInfo();
-      if (dev.isDiscrete) {
-        ImGui::TextColored(ImVec4(0.2f, 0.85f, 0.3f, 1.0f), "[dGPU] %s", dev.deviceName.c_str());
-        if (ImGui::IsItemHovered()) {
-          ImGui::SetTooltip("%s\nDevice Class: Discrete GPU (dGPU)\nDedicated VRAM: %zu MB\nShared Memory: %zu MB\nOpenGL Renderer: %s\nCompute Backend: %s",
-                            dev.deviceName.c_str(),
-                            dev.totalMemoryBytes / (1024 * 1024),
-                            dev.sharedMemoryBytes / (1024 * 1024),
-                            dev.renderRenderer.c_str(),
-                            dev.driverType.c_str());
+    ImGui::EndMenuBar();
+  }
+}
+
+void App::drawMatlabRibbon() {
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 4.0f));
+  float ribbonHeight = ImGui::GetFrameHeightWithSpacing() * 2.1f + 10.0f;
+  ImGuiChildFlags childFlags = ImGuiChildFlags_Borders;
+  if (ImGui::BeginChild("MatlabToolstripRibbon", ImVec2(0.0f, ribbonHeight), childFlags, ImGuiWindowFlags_NoScrollbar)) {
+    // Compact MATLAB-style ribbon tabs
+    const char* tabLabels[] = {"HOME", "PLOTS", "EQUATIONS"};
+    for (int i = 0; i < 3; ++i) {
+      if (i > 0) ImGui::SameLine();
+      bool active = (ribbonTab_ == i);
+      if (active) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.00f, 0.45f, 0.74f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+      }
+      if (ImGui::SmallButton(tabLabels[i])) {
+        ribbonTab_ = i;
+      }
+      if (active) ImGui::PopStyleColor(2);
+    }
+    ImGui::Separator();
+
+    if (ribbonTab_ == 0) {
+      if (toolbarButton("New Script", true, "Create a new blank MATLAB script (Ctrl+N)")) actionNewFile();
+      if (toolbarButton("Open", false, "Open script file (Ctrl+O)")) actionOpenFile();
+      if (toolbarButton("Save", false, "Save modified script (Ctrl+S)")) actionSaveFile();
+      if (toolbarButton("Run (F5)", false, "Run active editor script (F5)")) executeEditorCode();
+      if (toolbarButton("Load Workspace", false, "Load saved variables & equations (.omat)")) {
+        std::string chosen = openNativeFileDialog("Load Workspace & Equations", currentFolder_.string(),
+            {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
+        if (!chosen.empty()) {
+          std::string summary;
+          if (session_.loadWorkspace(chosen, &summary)) {
+            terminal_.printOutput(summary);
+            statusText_ = "Loaded workspace";
+          }
         }
-      } else if (dev.gpuClass == backend::GpuClass::INTEGRATED_GPU) {
-        ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.2f, 1.0f), "[iGPU] %s", dev.deviceName.c_str());
-        if (ImGui::IsItemHovered()) {
-          ImGui::SetTooltip("%s (Integrated GPU)\nComputation: Host CPU Fallback (Eigen SIMD)", dev.deviceName.c_str());
+      }
+      if (toolbarButton("Save Workspace", false, "Save variables & equations (.omat)")) {
+        std::string chosen = saveNativeFileDialog("Save Workspace & Equations", currentFolder_.string(), "openmat_workspace.omat",
+            {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
+        if (!chosen.empty() && session_.saveWorkspace(chosen)) {
+          terminal_.printOutput("Saved workspace and equations to '" + chosen + "'.\n");
+          statusText_ = "Saved workspace";
         }
-      } else {
-        ImGui::TextDisabled("[CPU Mode] Host CPU (SIMD)");
-        if (ImGui::IsItemHovered()) {
-          ImGui::SetTooltip("CPU Fallback Mode: Eigen 3.4 / C++20 SIMD");
+      }
+      if (toolbarButton("Clear Workspace", false, "Clear all variables and equations")) {
+        session_.clear();
+        terminal_.printOutput("Workspace cleared.\n");
+        statusText_ = "Workspace cleared";
+      }
+      if (toolbarButton("Preferences", false, "Open Preferences & Settings (Ctrl+,)")) showSettings_ = true;
+    } else if (ribbonTab_ == 1) {
+      if (toolbarButton(figure2dOpen_ ? "Hide 2D Plot" : "Show 2D Plot", true)) figure2dOpen_ = !figure2dOpen_;
+      if (toolbarButton(figure3dOpen_ ? "Hide 3D View" : "Show 3D View")) figure3dOpen_ = !figure3dOpen_;
+      bool hold = session_.isHoldOn();
+      if (toolbarButton(hold ? "Hold: ON" : "Hold: OFF")) {
+        session_.setHoldOn(!hold);
+        plot2d_.holdState = !hold;
+        plot3d_.holdState = !hold;
+      }
+      if (toolbarButton("Toggle Grid")) {
+        plot2d_.showGrid = !plot2d_.showGrid;
+        plot3d_.showGrid = !plot3d_.showGrid;
+      }
+      if (toolbarButton("Clear Plots (clf)")) {
+        plot2d_.clear();
+        plot3d_.clearAll();
+      }
+      if (toolbarButton("Separate 2D", false, "Pop Figure 1 into independent window")) {
+        figure2dOpen_ = true;
+        plot2d_.separateToWindow();
+      }
+      if (toolbarButton("Separate 3D", false, "Pop Figure 2 into independent window")) {
+        figure3dOpen_ = true;
+        plot3d_.separateToWindow();
+      }
+      if (toolbarButton("Dock All")) {
+        plot2d_.dockToMain();
+        plot3d_.dockToMain();
+      }
+    } else {
+      ImGui::SetNextItemWidth(55.0f);
+      ImGui::InputText("##RibEqName", eqNameBuf_, sizeof(eqNameBuf_));
+      ImGui::SameLine();
+      ImGui::TextUnformatted("@(");
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(55.0f);
+      ImGui::InputText("##RibEqParams", eqParamsBuf_, sizeof(eqParamsBuf_));
+      ImGui::SameLine();
+      ImGui::TextUnformatted(")=");
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(160.0f);
+      ImGui::InputText("##RibEqExpr", eqExprBuf_, sizeof(eqExprBuf_));
+      ImGui::SameLine();
+      if (ImGui::Button("Store")) {
+        std::string cmd = std::string(eqNameBuf_) + " = @(" + eqParamsBuf_ + ") " + eqExprBuf_;
+        executeCommandLine(cmd);
+        statusText_ = std::string("Stored equation ") + eqNameBuf_;
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("Plot 2D")) {
+        std::string def = std::string(eqNameBuf_) + " = @(" + eqParamsBuf_ + ") " + eqExprBuf_ + ";";
+        executeCommandLine(def);
+        executeCommandLine("fplot(" + std::string(eqNameBuf_) + ", " + std::string(eqDomainBuf_) + ");");
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("Plot 3D")) {
+        std::string def = std::string(eqNameBuf_) + " = @(" + eqParamsBuf_ + ") " + eqExprBuf_ + ";";
+        executeCommandLine(def);
+        executeCommandLine("fsurf(" + std::string(eqNameBuf_) + ");");
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("Save...")) {
+        std::string chosen = saveNativeFileDialog("Save Equations & Workspace", currentFolder_.string(), "equations.omat",
+            {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
+        if (!chosen.empty() && session_.saveWorkspace(chosen)) {
+          terminal_.printOutput("Saved equations to '" + chosen + "'.\n");
+        }
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("Load...")) {
+        std::string chosen = openNativeFileDialog("Load Equations & Workspace", currentFolder_.string(),
+            {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
+        if (!chosen.empty()) {
+          std::string summary;
+          if (session_.loadWorkspace(chosen, &summary)) terminal_.printOutput(summary);
         }
       }
     }
-
-    ImGui::EndMenuBar();
   }
+  ImGui::EndChild();
+  ImGui::PopStyleVar();
+}
+
+void App::drawStatusBar() {
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 3.0f));
+  float statusBarHeight = ImGui::GetFrameHeight() + 6.0f;
+  if (ImGui::BeginChild("MatlabStatusBar", ImVec2(0.0f, statusBarHeight), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar)) {
+    ImGui::AlignTextToFramePadding();
+    std::string leftText = statusText_ + "  |  " + currentFolder_.string();
+
+    auto dev = backend::getDeviceInfo();
+    std::string hwText;
+    ImVec4 hwColor(0.65f, 0.68f, 0.72f, 1.0f);
+    if (dev.isDiscrete) {
+      hwText = "[dGPU] " + dev.deviceName;
+      hwColor = ImVec4(0.20f, 0.85f, 0.35f, 1.0f);
+    } else if (dev.gpuClass == backend::GpuClass::INTEGRATED_GPU) {
+      hwText = "[iGPU] " + dev.deviceName;
+      hwColor = ImVec4(0.90f, 0.70f, 0.20f, 1.0f);
+    } else {
+      hwText = "[CPU SIMD]";
+    }
+
+    float hwW = ImGui::CalcTextSize(hwText.c_str()).x + 12.0f;
+    float availW = ImGui::GetContentRegionAvail().x;
+    float leftMaxX = ImGui::GetCursorScreenPos().x + std::max(40.0f, availW - hwW - 10.0f);
+
+    ImGui::PushClipRect(ImGui::GetCursorScreenPos(), ImVec2(leftMaxX, ImGui::GetCursorScreenPos().y + ImGui::GetFrameHeight()), true);
+    ImGui::TextDisabled("%s", leftText.c_str());
+    ImGui::PopClipRect();
+
+    if (availW > hwW + 60.0f) {
+      ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - hwW);
+      ImGui::TextColored(hwColor, "%s", hwText.c_str());
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s\nCompute Backend: %s\nOpenGL Renderer: %s",
+                          dev.deviceName.c_str(), dev.driverType.c_str(), dev.renderRenderer.c_str());
+      }
+    }
+  }
+  ImGui::EndChild();
+  ImGui::PopStyleVar();
 }
 
 void App::drawWorkspace() {
   ImGui::Begin("Workspace");
 
-  auto vars = session_.getWorkspaceVariables();
-
-  ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
-                          ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY |
-                          ImGuiTableFlags_ScrollX;
-
-  if (ImGui::BeginTable("WorkspaceTable", 5, flags)) {
-    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 75.0f);
-    ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 120.0f);
-    ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 65.0f);
-    ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthFixed, 65.0f);
-    ImGui::TableSetupColumn("Device", ImGuiTableColumnFlags_WidthFixed, 55.0f);
-    ImGui::TableHeadersRow();
-
-    for (const auto& v : vars) {
-      ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      ImGui::TextUnformatted(v.name.c_str());
-      ImGui::TableNextColumn();
-      ImGui::TextUnformatted(v.valueStr.c_str());
-      ImGui::TableNextColumn();
-      ImGui::TextUnformatted(v.sizeStr.c_str());
-      ImGui::TableNextColumn();
-      ImGui::TextUnformatted(v.classStr.c_str());
-      ImGui::TableNextColumn();
-      if (v.deviceStr == "GPU" || v.deviceStr == "dGPU") {
-        ImGui::TextColored(ImVec4(0.2f, 0.85f, 0.3f, 1.0f), "%s", v.deviceStr.c_str());
-      } else {
-        ImGui::TextUnformatted(v.deviceStr.c_str());
+  if (ImGui::BeginTabBar("WorkspaceTabs")) {
+    if (ImGui::BeginTabItem("Variables")) {
+      if (ImGui::SmallButton("Save...")) {
+        std::string chosen = saveNativeFileDialog("Save Workspace & Equations", currentFolder_.string(), "openmat_workspace.omat",
+            {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
+        if (!chosen.empty() && session_.saveWorkspace(chosen)) {
+          terminal_.printOutput("Saved workspace to '" + chosen + "'.\n");
+        }
       }
+      ImGui::SameLine();
+      if (ImGui::SmallButton("Load...")) {
+        std::string chosen = openNativeFileDialog("Load Workspace & Equations", currentFolder_.string(),
+            {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
+        if (!chosen.empty()) {
+          std::string summary;
+          if (session_.loadWorkspace(chosen, &summary)) terminal_.printOutput(summary);
+        }
+      }
+      ImGui::SameLine();
+      if (ImGui::SmallButton("Clear")) {
+        session_.clear();
+      }
+      ImGui::Separator();
+
+      auto vars = session_.getWorkspaceVariables();
+      ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg |
+                              ImGuiTableFlags_Resizable | ImGuiTableFlags_Hideable |
+                              ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX;
+
+      if (ImGui::BeginTable("WorkspaceTable", 5, flags)) {
+        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 75.0f);
+        ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch, 110.0f);
+        ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 60.0f);
+        ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthFixed, 60.0f);
+        ImGui::TableSetupColumn("Device", ImGuiTableColumnFlags_WidthFixed, 50.0f);
+        ImGui::TableHeadersRow();
+
+        for (const auto& v : vars) {
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+          ImGui::TextUnformatted(v.name.c_str());
+          ImGui::TableNextColumn();
+          ImGui::TextUnformatted(v.valueStr.c_str());
+          ImGui::TableNextColumn();
+          ImGui::TextUnformatted(v.sizeStr.c_str());
+          ImGui::TableNextColumn();
+          ImGui::TextUnformatted(v.classStr.c_str());
+          ImGui::TableNextColumn();
+          if (v.deviceStr == "GPU" || v.deviceStr == "dGPU") {
+            ImGui::TextColored(ImVec4(0.2f, 0.85f, 0.3f, 1.0f), "%s", v.deviceStr.c_str());
+          } else {
+            ImGui::TextUnformatted(v.deviceStr.c_str());
+          }
+        }
+        ImGui::EndTable();
+      }
+      ImGui::EndTabItem();
     }
 
-    ImGui::EndTable();
+    if (ImGui::BeginTabItem("Equations")) {
+      ImGui::SetNextItemWidth(46.0f);
+      ImGui::InputText("##WsEqName", eqNameBuf_, sizeof(eqNameBuf_));
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(44.0f);
+      ImGui::InputText("##WsEqParams", eqParamsBuf_, sizeof(eqParamsBuf_));
+      ImGui::SameLine();
+      float addBtnW = calcButtonWidth("Add") + 8.0f;
+      float exprW = std::max(60.0f, ImGui::GetContentRegionAvail().x - addBtnW - ImGui::GetStyle().ItemSpacing.x);
+      ImGui::SetNextItemWidth(exprW);
+      bool enterEq = ImGui::InputTextWithHint("##WsEqExpr", "sin(x) + x.^2", eqExprBuf_, sizeof(eqExprBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
+      ImGui::SameLine();
+      if (ImGui::SmallButton("Add") || enterEq) {
+        executeCommandLine(std::string(eqNameBuf_) + " = @(" + eqParamsBuf_ + ") " + eqExprBuf_);
+      }
+
+      if (ImGui::SmallButton("Save Eqs...")) {
+        std::string chosen = saveNativeFileDialog("Save Equations & Workspace", currentFolder_.string(), "equations.omat",
+            {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
+        if (!chosen.empty() && session_.saveWorkspace(chosen)) {
+          terminal_.printOutput("Saved equations to '" + chosen + "'.\n");
+        }
+      }
+      ImGui::SameLine();
+      if (ImGui::SmallButton("Load Eqs...")) {
+        std::string chosen = openNativeFileDialog("Load Equations & Workspace", currentFolder_.string(),
+            {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
+        if (!chosen.empty()) {
+          std::string summary;
+          if (session_.loadWorkspace(chosen, &summary)) terminal_.printOutput(summary);
+        }
+      }
+      ImGui::Separator();
+
+      auto eqs = session_.getEquations();
+      ImGuiTableFlags eqFlags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg |
+                                ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY;
+      if (ImGui::BeginTable("EquationsTable", 3, eqFlags)) {
+        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 60.0f);
+        ImGui::TableSetupColumn("Definition", ImGuiTableColumnFlags_WidthStretch, 120.0f);
+        ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, 82.0f);
+        ImGui::TableHeadersRow();
+
+        for (size_t i = 0; i < eqs.size(); ++i) {
+          const auto& eq = eqs[i];
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+          ImGui::TextColored(ImVec4(0.35f, 0.75f, 1.0f, 1.0f), "%s", eq.name.c_str());
+          ImGui::TableNextColumn();
+          ImGui::TextUnformatted(eq.rawDefinition.c_str());
+          ImGui::TableNextColumn();
+          std::string plotId = "Plot##eq" + std::to_string(i);
+          if (ImGui::SmallButton(plotId.c_str())) {
+            if (eq.params.size() == 1) {
+              executeCommandLine("fplot(" + eq.name + ", " + std::string(eqDomainBuf_) + ");");
+            } else if (eq.params.size() == 2) {
+              executeCommandLine("fsurf(" + eq.name + ");");
+            }
+          }
+          ImGui::SameLine();
+          std::string delId = "X##eq" + std::to_string(i);
+          if (ImGui::SmallButton(delId.c_str())) {
+            session_.removeEquation(eq.name);
+          }
+        }
+        ImGui::EndTable();
+      }
+      ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
   }
 
   ImGui::End();
@@ -1071,16 +1364,11 @@ void App::drawCurrentFolder() {
   namespace fs = std::filesystem;
   std::error_code ec;
 
-  auto responsiveSameLine = [](float nextItemWidth) {
-    if (ImGui::GetContentRegionAvail().x >= nextItemWidth + ImGui::GetStyle().ItemSpacing.x + 4.0f) {
-      ImGui::SameLine();
-    }
-  };
-
   // 1. Navigation / Address Bar
-  float goBtnWidth = 36.0f;
-  float browseBtnWidth = 68.0f;
-  ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - goBtnWidth - browseBtnWidth - ImGui::GetStyle().ItemSpacing.x * 2.0f);
+  float goBtnWidth = calcButtonWidth("Go");
+  float browseBtnWidth = calcButtonWidth("Browse...");
+  float addrW = std::max(50.0f, ImGui::GetContentRegionAvail().x - goBtnWidth - browseBtnWidth - ImGui::GetStyle().ItemSpacing.x * 2.0f);
+  ImGui::SetNextItemWidth(addrW);
   bool enterNav = ImGui::InputText("##FolderPathBar", folderPathInputBuf_, sizeof(folderPathInputBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
   ImGui::SameLine();
   bool clickGo = ImGui::Button("Go", ImVec2(goBtnWidth, 0));
@@ -1098,22 +1386,19 @@ void App::drawCurrentFolder() {
     actionOpenFolder();
   }
 
-  // 2. Folder Quick Action Toolbar
-  if (ImGui::Button("Up [..]")) {
+  // 2. Folder Quick Action Toolbar (non-overlapping responsive wrap)
+  if (toolbarButton("Up [..]", true)) {
     if (currentFolder_.has_parent_path() && currentFolder_ != currentFolder_.root_path()) {
       changeCurrentFolder(currentFolder_.parent_path());
     }
   }
-  responsiveSameLine(70.0f);
-  if (ImGui::Button("Refresh")) {
+  if (toolbarButton("Refresh")) {
     // Re-enumerates below
   }
-  responsiveSameLine(85.0f);
-  if (ImGui::Button("+ File")) {
+  if (toolbarButton("+ File")) {
     showNewFileModal_ = true;
   }
-  responsiveSameLine(95.0f);
-  if (ImGui::Button("+ Folder")) {
+  if (toolbarButton("+ Folder")) {
     showNewFolderModal_ = true;
   }
 
@@ -1170,6 +1455,7 @@ void App::drawCurrentFolder() {
       std::string ext = entry.path().extension().string();
       for (auto& c : ext) c = static_cast<char>(std::tolower(c));
       if (ext == ".m") item.type = "MATLAB";
+      else if (ext == ".omat") item.type = "OpenMat Data";
       else if (ext == ".mat") item.type = "MAT Data";
       else if (ext == ".txt") item.type = "Text";
       else if (ext == ".csv") item.type = "CSV Data";
@@ -1232,6 +1518,12 @@ void App::drawCurrentFolder() {
           if (ImGui::IsMouseDoubleClicked(0)) {
             changeCurrentFolder(it.fullPath);
           }
+        } else if (it.type == "OpenMat Data") {
+          std::string summary;
+          if (session_.loadWorkspace(it.fullPath, &summary)) {
+            terminal_.printOutput(summary);
+            statusText_ = "Loaded " + it.name;
+          }
         } else {
           // Load file into Editor when clicked
           actionOpenFile(it.fullPath);
@@ -1260,6 +1552,14 @@ void App::drawCurrentFolder() {
           if (it.type == "MATLAB") {
             if (ImGui::MenuItem("Run Script")) {
               session_.eval("run('" + it.fullPath + "');");
+            }
+          } else if (it.type == "OpenMat Data") {
+            if (ImGui::MenuItem("Load Workspace / Equations")) {
+              std::string summary;
+              if (session_.loadWorkspace(it.fullPath, &summary)) {
+                terminal_.printOutput(summary);
+                statusText_ = "Loaded " + it.name;
+              }
             }
           }
         }

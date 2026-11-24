@@ -1,4 +1,5 @@
 #include "plot2d.hpp"
+#include "ui_helpers.hpp"
 #include <cmath>
 #include <algorithm>
 #include <sstream>
@@ -85,10 +86,17 @@ void Plot2D::findIntersections(const Series2D& s1, const Series2D& s2) {
   for (size_t i = 0; i + 1 < n1; ++i) {
     double x1 = s1.x[i], y1 = s1.y[i];
     double x2 = s1.x[i + 1], y2 = s1.y[i + 1];
+    double minX1 = std::min(x1, x2), maxX1 = std::max(x1, x2);
+    double minY1 = std::min(y1, y2), maxY1 = std::max(y1, y2);
 
     for (size_t j = 0; j + 1 < n2; ++j) {
       double x3 = s2.x[j], y3 = s2.y[j];
       double x4 = s2.x[j + 1], y4 = s2.y[j + 1];
+
+      if (maxX1 < std::min(x3, x4) || minX1 > std::max(x3, x4) ||
+          maxY1 < std::min(y3, y4) || minY1 > std::max(y3, y4)) {
+        continue;
+      }
 
       double denom = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1);
       if (std::abs(denom) < 1e-12) continue;
@@ -109,6 +117,7 @@ void Plot2D::findIntersections(const Series2D& s1, const Series2D& s2) {
         }
         if (!dup) {
           intersections_.push_back({ix, iy, s1.name + " & " + s2.name});
+          if (intersections_.size() >= 200) return;
         }
       }
     }
@@ -299,122 +308,77 @@ void Plot2D::render(const char* title, bool* p_open) {
     return;
   }
 
-  auto responsiveSameLine = [](float nextItemWidth) {
-    if (ImGui::GetContentRegionAvail().x >= nextItemWidth + ImGui::GetStyle().ItemSpacing.x + 4.0f) {
-      ImGui::SameLine();
-    }
-  };
-
-  // Navigation & View Toolbar with responsive layout
-  // Row 1: View Presets, Zoom Controls & Toggles
-  if (ImGui::Button("Reset View")) {
+  // Sleek 1-Row MATLAB Figure Toolbar with non-overlapping responsive wrapping
+  if (toolbarButton("Reset", true, "Reset view to fit data (Double-Click)")) {
     resetView();
   }
-  responsiveSameLine(90.0f);
-  if (ImGui::Button("Zoom In (+)")) {
-    zoomBy(1.25);
-  }
-  responsiveSameLine(95.0f);
-  if (ImGui::Button("Zoom Out (-)")) {
-    zoomBy(0.80);
-  }
-  responsiveSameLine(75.0f);
-  if (ImGui::Button("Zoom X")) {
-    zoomX(1.25);
-  }
-  responsiveSameLine(75.0f);
-  if (ImGui::Button("Zoom Y")) {
-    zoomY(1.25);
-  }
-  responsiveSameLine(60.0f);
-  ImGui::Checkbox("Grid", &showGrid);
-  responsiveSameLine(65.0f);
-  ImGui::Checkbox("Minor", &showMinorGrid);
-  responsiveSameLine(110.0f);
-  ImGui::Checkbox("Intersections", &showIntersections);
-  responsiveSameLine(85.0f);
-  if (ImGui::Button(holdState ? "Hold: ON" : "Hold: OFF")) {
+  if (toolbarButton("+", false, "Zoom In")) zoomBy(1.25);
+  if (toolbarButton("-", false, "Zoom Out")) zoomBy(0.80);
+  if (toolbarButton(holdState ? "Hold: ON" : "Hold: OFF", false, "Retain existing curves when plotting")) {
     holdState = !holdState;
   }
-  responsiveSameLine(80.0f);
-  if (ImGui::Button("Clear Tips")) {
-    activeTips_.clear();
-  }
 
-  // Row 2: Media Export (Images & Videos) & Formatting
-  if (ImGui::Button("Save Image")) {
-    saveImage("plot2d.png");
-  }
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("Save 2D Graph as PNG image (plot2d.png)");
-  }
-  responsiveSameLine(100.0f);
-  if (!recorder_.isRecording()) {
-    if (ImGui::Button("Record Video")) {
-      startVideoRecording("plot2d_live.mp4", 30);
-    }
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Record interactive 2D pan/zoom to MP4 video (plot2d_live.mp4)");
-    }
-    responsiveSameLine(95.0f);
-    if (ImGui::Button("Sweep Video")) {
-      startSweepAnimation("plot2d_sweep.mp4", 120, 30);
-    }
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Automatically generate 120-frame animation sweep video (plot2d_sweep.mp4)");
-    }
-  } else {
-    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 60, 60, 255));
-    ImGui::Text("REC %.1fs (%d f)", recorder_.durationSeconds(), recorder_.currentFrame());
-    ImGui::PopStyleColor();
-    responsiveSameLine(95.0f);
-    if (ImGui::Button("Stop & Save")) {
-      stopVideoRecording();
-    }
-  }
-  responsiveSameLine(100.0f);
-  if (ImGui::Button(showFormatPanel ? "Hide Format" : "Format Lines")) {
+  wrapSameLine(calcButtonWidth("Grid") + 24.0f);
+  ImGui::Checkbox("Grid", &showGrid);
+
+  wrapSameLine(calcButtonWidth("Equal") + 24.0f);
+  ImGui::Checkbox("Equal", &equalAspect);
+
+  if (toolbarButton(showFormatPanel ? "Hide Format" : "Format", false, "Customize line colors, thickness, markers")) {
     showFormatPanel = !showFormatPanel;
   }
-  responsiveSameLine(120.0f);
-  if (ImGui::Button(isUndocked_ ? "Dock in Main" : "Separate Window")) {
-    if (isUndocked_) {
-      dockToMain();
-    } else {
-      separateToWindow();
+
+  if (recorder_.isRecording()) {
+    wrapSameLine(110.0f);
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 60, 60, 255));
+    ImGui::Text("REC %.1fs", recorder_.durationSeconds());
+    ImGui::PopStyleColor();
+    if (toolbarButton("Stop & Save")) {
+      stopVideoRecording();
+    }
+  } else {
+    if (toolbarButton("Export...", false, "Save PNG or record MP4 video")) {
+      ImGui::OpenPopup("Plot2DExportPopup");
+    }
+    if (ImGui::BeginPopup("Plot2DExportPopup")) {
+      if (ImGui::MenuItem("Save Image (plot2d.png)")) saveImage("plot2d.png");
+      if (ImGui::MenuItem("Record Live Video (plot2d_live.mp4)")) startVideoRecording("plot2d_live.mp4", 30);
+      if (ImGui::MenuItem("Sweep Animation (plot2d_sweep.mp4)")) startSweepAnimation("plot2d_sweep.mp4", 120, 30);
+      ImGui::Separator();
+      ImGui::MenuItem("Minor Grid", nullptr, &showMinorGrid);
+      ImGui::MenuItem("Show Legend", nullptr, &showLegend);
+      ImGui::MenuItem("Origin Axes (X=0, Y=0)", nullptr, &showOriginAxes);
+      ImGui::MenuItem("Intersections", nullptr, &showIntersections);
+      if (ImGui::MenuItem("Clear Data Tips")) activeTips_.clear();
+      ImGui::EndPopup();
     }
   }
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("Pop this 2D plot out into an independent desktop window (or drag tab)");
-  }
-  if (ImGui::GetContentRegionAvail().x > 260.0f) {
-    ImGui::SameLine();
-    ImGui::TextDisabled("| Wheel: Zoom (Shift: X, Ctrl: Y) | LMB: Pan | RMB: Box Zoom | DblClick: Fit");
+
+  if (toolbarButton(isUndocked_ ? "Dock" : "Undock", false, "Separate into independent window or dock back")) {
+    if (isUndocked_) dockToMain();
+    else separateToWindow();
   }
 
   // Optional Line Formatting & Customization Panel
   if (showFormatPanel && !seriesList_.empty()) {
     ImGui::Separator();
-    ImGui::Text("Line Formatting:");
-    responsiveSameLine(120.0f);
-
     std::vector<const char*> names;
     for (const auto& s : seriesList_) names.push_back(s.name.c_str());
 
-    ImGui::SetNextItemWidth(110.0f);
+    ImGui::SetNextItemWidth(115.0f);
     ImGui::Combo("Series", &selectedSeriesIdx_, names.data(), static_cast<int>(names.size()));
 
     if (selectedSeriesIdx_ >= 0 && selectedSeriesIdx_ < static_cast<int>(seriesList_.size())) {
       auto& curSeries = seriesList_[selectedSeriesIdx_];
-      responsiveSameLine(110.0f);
-      ImGui::SetNextItemWidth(100.0f);
-      ImGui::ColorEdit3("Color", (float*)&curSeries.color, ImGuiColorEditFlags_NoInputs);
-      responsiveSameLine(90.0f);
-      ImGui::SetNextItemWidth(80.0f);
-      ImGui::SliderFloat("Thickness", &curSeries.thickness, 1.0f, 8.0f, "%.1f");
-      responsiveSameLine(100.0f);
+      wrapSameLine(110.0f);
       ImGui::SetNextItemWidth(90.0f);
-      const char* markers[] = {"No Marker", "Circle", "Diamond", "Square"};
+      ImGui::ColorEdit3("Color", (float*)&curSeries.color, ImGuiColorEditFlags_NoInputs);
+      wrapSameLine(140.0f);
+      ImGui::SetNextItemWidth(75.0f);
+      ImGui::SliderFloat("Width", &curSeries.thickness, 1.0f, 8.0f, "%.1f");
+      wrapSameLine(145.0f);
+      ImGui::SetNextItemWidth(85.0f);
+      const char* markers[] = {"None", "Circle", "Diamond", "Square"};
       ImGui::Combo("Marker", &curSeries.marker, markers, 4);
     }
   }
@@ -430,7 +394,12 @@ void Plot2D::render(const char* title, bool* p_open) {
   if (avail.x < 100.0f) avail.x = 100.0f;
   if (avail.y < 80.0f) avail.y = 80.0f;
 
-  if (ImPlot::BeginPlot("##Plot2DCanvas", avail)) {
+  ImPlotFlags plotFlags = ImPlotFlags_None;
+  if (!showLegend) plotFlags |= ImPlotFlags_NoLegend;
+  if (equalAspect) plotFlags |= ImPlotFlags_Equal;
+  std::string canvasTitle = plotTitle.empty() ? "##Plot2DCanvas" : (plotTitle + "###Plot2DCanvas");
+
+  if (ImPlot::BeginPlot(canvasTitle.c_str(), avail, plotFlags)) {
     // -------------------------------------------------------------------------
     // 1. SETUP PHASE: Only Setup* functions may be called here!
     // Never call GetPlotPos, GetPlotLimits, IsPlotHovered, etc. before Setup is done!
@@ -438,8 +407,11 @@ void Plot2D::render(const char* title, bool* p_open) {
     ImPlotAxisFlags xFlags = showGrid ? ImPlotAxisFlags_None : ImPlotAxisFlags_NoGridLines;
     ImPlotAxisFlags yFlags = showGrid ? ImPlotAxisFlags_None : ImPlotAxisFlags_NoGridLines;
 
-    ImPlot::SetupAxis(ImAxis_X1, "X", xFlags);
-    ImPlot::SetupAxis(ImAxis_Y1, "Y", yFlags);
+    ImPlot::SetupAxis(ImAxis_X1, xLabel.empty() ? "X" : xLabel.c_str(), xFlags);
+    ImPlot::SetupAxis(ImAxis_Y1, yLabel.empty() ? "Y" : yLabel.c_str(), yFlags);
+    if (showLegend) {
+      ImPlot::SetupLegend(ImPlotLocation_NorthEast);
+    }
 
     if (hasTargetLimits_) {
       ImPlot::SetupAxesLimits(targetLimits_.X.Min, targetLimits_.X.Max,
@@ -506,6 +478,24 @@ void Plot2D::render(const char* title, bool* p_open) {
       targetLimits_.Y.Min = currentLimits_.Y.Min;
       targetLimits_.Y.Max = currentLimits_.Y.Max;
       hasTargetLimits_ = true;
+    }
+
+    // Subtle origin reference axes (X=0, Y=0)
+    if (showOriginAxes) {
+      ImDrawList* pdl = ImPlot::GetPlotDrawList();
+      ImPlot::PushPlotClipRect();
+      ImU32 originCol = isDark_ ? IM_COL32(200, 210, 225, 95) : IM_COL32(60, 70, 85, 110);
+      if (currentLimits_.X.Min <= 0.0 && currentLimits_.X.Max >= 0.0) {
+        ImVec2 p0 = ImPlot::PlotToPixels(0.0, currentLimits_.Y.Min);
+        ImVec2 p1 = ImPlot::PlotToPixels(0.0, currentLimits_.Y.Max);
+        pdl->AddLine(p0, p1, originCol, 1.3f);
+      }
+      if (currentLimits_.Y.Min <= 0.0 && currentLimits_.Y.Max >= 0.0) {
+        ImVec2 p0 = ImPlot::PlotToPixels(currentLimits_.X.Min, 0.0);
+        ImVec2 p1 = ImPlot::PlotToPixels(currentLimits_.X.Max, 0.0);
+        pdl->AddLine(p0, p1, originCol, 1.3f);
+      }
+      ImPlot::PopPlotClipRect();
     }
 
     // Plot each series with its individual color and line thickness
@@ -625,7 +615,8 @@ void Plot2D::render(const char* title, bool* p_open) {
     if (elapsedSec < 5) {
       ImDrawList* drawList = ImGui::GetWindowDrawList();
       ImVec2 tSize = ImGui::CalcTextSize(statusToast_.c_str());
-      ImVec2 tPos(canvasScreenX_ + canvasWidth_ - tSize.x - 24.0f, canvasScreenY_ + 14.0f);
+      float tx = std::max(canvasScreenX_ + 10.0f, canvasScreenX_ + canvasWidth_ - tSize.x - 24.0f);
+      ImVec2 tPos(tx, canvasScreenY_ + 14.0f);
       drawList->AddRectFilled(ImVec2(tPos.x - 8.0f, tPos.y - 5.0f), ImVec2(tPos.x + tSize.x + 8.0f, tPos.y + tSize.y + 5.0f),
                               IM_COL32(18, 24, 34, 235), 4.0f);
       drawList->AddRect(ImVec2(tPos.x - 8.0f, tPos.y - 5.0f), ImVec2(tPos.x + tSize.x + 8.0f, tPos.y + tSize.y + 5.0f),

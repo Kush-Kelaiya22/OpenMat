@@ -1,4 +1,5 @@
 #include "editor.hpp"
+#include "ui_helpers.hpp"
 #include <fstream>
 #include <sstream>
 
@@ -86,11 +87,11 @@ TextEditor::LanguageDefinition createMatlabDefinition() {
       // Statistics
       "sum", "mean", "median", "std", "var", "min", "max", "all", "any", "find", "sort",
       // Plotting & Graphics
-      "plot", "plot3", "surf", "mesh", "peaks", "hold", "grid", "xlabel", "ylabel", "zlabel",
-      "title", "legend", "xlim", "ylim", "zlim", "colormap", "colorbar", "figure", "clf", "close",
+      "plot", "plot3", "fplot", "fsurf", "surf", "mesh", "peaks", "hold", "grid", "axis",
+      "xlabel", "ylabel", "zlabel", "title", "legend", "xlim", "ylim", "zlim", "colormap", "colorbar", "figure", "clf", "close",
       // System & Hardware
-      "disp", "whos", "who", "clear", "clc", "format", "help",
-      "gpuArray", "gather", "gpuDevice", "tic", "toc", "load", "save",
+      "disp", "whos", "who", "clear", "clc", "format", "help", "equations",
+      "gpuArray", "gather", "gpuDevice", "tic", "toc", "load", "save", "run",
       // Constants
       "pi", "eps", "Inf", "NaN", "i", "j", "true", "false", "ans"};
 
@@ -262,42 +263,31 @@ void CodeEditor::render(const char* title, bool* p_open) {
 
   ImGui::Begin(windowTitle.c_str(), p_open);
 
-  auto responsiveSameLine = [](float nextItemWidth) {
-    if (ImGui::GetContentRegionAvail().x >= nextItemWidth + ImGui::GetStyle().ItemSpacing.x + 4.0f) {
-      ImGui::SameLine();
-    }
-  };
-
-  // Status and quick action toolbar with responsive wrapping
+  // Status and quick action toolbar with non-overlapping responsive wrapping
   if (hasFileOpen_) {
-    if (ImGui::Button("Run (F5)")) {
+    if (toolbarButton("Run (F5)", true)) {
       requestRun = true;
     }
-    responsiveSameLine(80.0f);
-    if (ImGui::Button("Eval (F9)")) {
+    if (toolbarButton("Eval (F9)")) {
       requestEval = true;
     }
-    responsiveSameLine(90.0f);
   }
 
-  if (ImGui::Button("New (Ctrl+N)")) {
+  if (toolbarButton("New (Ctrl+N)", !hasFileOpen_)) {
     requestNew = true;
   }
-  responsiveSameLine(95.0f);
-  if (ImGui::Button("Open (Ctrl+O)")) {
+  if (toolbarButton("Open (Ctrl+O)")) {
     requestOpen = true;
   }
 
   if (hasFileOpen_) {
-    responsiveSameLine(90.0f);
-    if (ImGui::Button("Save (Ctrl+S)")) {
+    if (toolbarButton("Save (Ctrl+S)")) {
       requestSave = true;
     }
-    responsiveSameLine(85.0f);
-    if (ImGui::Button("Save As...")) {
+    if (toolbarButton("Save As...")) {
       requestSaveAs = true;
     }
-    responsiveSameLine(65.0f);
+    wrapSameLine(calcButtonWidth("Undo"));
     if (!canUndo()) ImGui::BeginDisabled();
     if (ImGui::Button("Undo")) {
       undo();
@@ -306,7 +296,7 @@ void CodeEditor::render(const char* title, bool* p_open) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
       ImGui::SetTooltip("Undo last edit (Ctrl+Z)");
     }
-    responsiveSameLine(65.0f);
+    wrapSameLine(calcButtonWidth("Redo"));
     if (!canRedo()) ImGui::BeginDisabled();
     if (ImGui::Button("Redo")) {
       redo();
@@ -315,17 +305,21 @@ void CodeEditor::render(const char* title, bool* p_open) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
       ImGui::SetTooltip("Redo last edit (Ctrl+Y)");
     }
-    responsiveSameLine(95.0f);
-    if (ImGui::Button("Close (Ctrl+W)")) {
+    if (toolbarButton("Close (Ctrl+W)")) {
       requestClose = true;
     }
-    responsiveSameLine(120.0f);
-    if (ImGui::Button("Breakpoint (F12)")) {
+    if (toolbarButton("Breakpoint (F12)")) {
       toggleBreakpointAtCursor();
     }
-    if (ImGui::GetContentRegionAvail().x > 180.0f) {
+
+    char statusBuf[64];
+    std::snprintf(statusBuf, sizeof(statusBuf), "| Ln %d, Col %d | %d lines",
+                  getCursorLine(), getCursorColumn(), editor_.GetTotalLines());
+    float statusW = ImGui::CalcTextSize(statusBuf).x + 6.0f;
+    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + statusW <=
+        ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) {
       ImGui::SameLine();
-      ImGui::TextDisabled("| Ln %d, Col %d | %d lines", getCursorLine(), getCursorColumn(), editor_.GetTotalLines());
+      ImGui::TextDisabled("%s", statusBuf);
     }
   }
 

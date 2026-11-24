@@ -50,6 +50,12 @@ public:
   bool showMinorGrid = true;
   bool showFormatPanel = false;
   bool holdState = false;
+  bool showLegend = true;
+  bool equalAspect = false;
+  bool showOriginAxes = true;
+  std::string plotTitle;
+  std::string xLabel = "X";
+  std::string yLabel = "Y";
 
   void setDarkMode(bool dark) { isDark_ = dark; }
   void resetView() { needResetView_ = true; hasTargetLimits_ = false; }

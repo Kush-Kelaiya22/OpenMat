@@ -29,6 +29,46 @@ bool isIdentifier(const std::string& s) {
   return true;
 }
 
+bool parseAnonymousFunction(const std::string& raw, std::vector<std::string>& paramsOut, std::string& exprOut) {
+  std::string s = trim(raw);
+  if (s.rfind("@(", 0) != 0) return false;
+  size_t closeP = s.find(')', 2);
+  if (closeP == std::string::npos) return false;
+  std::string pStr = s.substr(2, closeP - 2);
+  std::string body = trim(s.substr(closeP + 1));
+  if (body.empty()) return false;
+
+  std::vector<std::string> params;
+  std::istringstream ss(pStr);
+  std::string tok;
+  while (std::getline(ss, tok, ',')) {
+    std::string p = trim(tok);
+    if (!isIdentifier(p)) return false;
+    params.push_back(p);
+  }
+  if (params.empty()) return false;
+  paramsOut = std::move(params);
+  exprOut = std::move(body);
+  return true;
+}
+
+std::string valueToCharString(const Value& v) {
+  if (v.classId() == ClassID::Char && v.numel() > 0) {
+    const char* chars = reinterpret_cast<const char*>(v.asArray().rawData());
+    return std::string(chars, v.numel());
+  }
+  return "";
+}
+
+std::string stripQuotes(const std::string& raw) {
+  std::string t = trim(raw);
+  if (t.size() >= 2 && ((t.front() == '\'' && t.back() == '\'') ||
+                        (t.front() == '"' && t.back() == '"'))) {
+    return t.substr(1, t.size() - 2);
+  }
+  return t;
+}
+
 // -----------------------------------------------------------------------------
 // Interactive Help System with Parameter Usage, Function Catalog & Query Search
 // -----------------------------------------------------------------------------
@@ -216,6 +256,72 @@ const std::vector<HelpEntry>& getHelpDatabase() {
       },
       {"hold", "plot", "surf"},
       {"clear", "figure", "canvas", "reset"}
+    },
+    {
+      "fplot",
+      "2D & 3D Visualization",
+      "Plot stored equation or anonymous function @(x) in 2-D",
+      {"fplot(f)", "fplot(f, [xmin, xmax])", "fplot(@(x) expr, [xmin, xmax])"},
+      {
+        {"f", "Stored equation name or anonymous handle @(x) expr."},
+        {"[xmin, xmax]", "Optional domain interval (defaults to [-5, 5])."}
+      },
+      "Samples an equation or function handle across 400 points and renders a smooth 2-D curve in Figure 1.",
+      {
+        "f = @(x) sin(x) + 0.2*x.^2; fplot(f, [-pi, pi])",
+        "fplot(@(x) exp(-0.2*x).*cos(3*x), [0, 10])"
+      },
+      {"fsurf", "plot", "hold", "title"},
+      {"equation", "function", "handle", "curve", "2d"}
+    },
+    {
+      "fsurf",
+      "2D & 3D Visualization",
+      "Plot 2-variable equation or anonymous function @(x, y) as 3-D surface",
+      {"fsurf(g)", "fsurf(g, [xmin, xmax, ymin, ymax])"},
+      {
+        {"g", "Stored 2-variable equation or @(x, y) expr handle."},
+        {"[xmin, xmax, ymin, ymax]", "Optional 2-D domain (defaults to [-3, 3, -3, 3])."}
+      },
+      "Evaluates a 2-variable equation over a 45x45 grid and renders a lit 3-D surface in Figure 2.",
+      {
+        "g = @(x, y) sin(sqrt(x.^2 + y.^2)); fsurf(g, [-6, 6, -6, 6])"
+      },
+      {"fplot", "surf", "mesh"},
+      {"equation", "surface", "3d", "function"}
+    },
+    {
+      "title",
+      "2D & 3D Visualization",
+      "Set title and axis labels on active figure",
+      {"title('text')", "xlabel('text')", "ylabel('text')", "zlabel('text')"},
+      {{"text", "String label displayed on the active 2-D or 3-D figure."}},
+      "Updates the figure title or X/Y/Z axis label.",
+      {"title('Damped Oscillation'); xlabel('Time (s)'); ylabel('Amplitude')"},
+      {"grid", "axis", "plot", "surf"},
+      {"label", "axis", "caption"}
+    },
+    {
+      "save",
+      "Workspace & Persistence",
+      "Save workspace variables and stored equations to disk (.omat)",
+      {"save", "save filename", "save('filename')", "save filename var1 var2"},
+      {{"filename", "Target file path (defaults to openmat_workspace.omat)."}},
+      "Serializes all numeric matrices, strings, and stored @(x) equations to a portable OpenMat file.",
+      {"save('my_session.omat')", "save project_eqs"},
+      {"load", "clear", "whos"},
+      {"store", "export", "equations", "workspace", "persist"}
+    },
+    {
+      "load",
+      "Workspace & Persistence",
+      "Load saved variables and stored equations from disk (.omat)",
+      {"load", "load filename", "load('filename')"},
+      {{"filename", "Path to saved .omat workspace file."}},
+      "Restores saved matrices, scalars, strings, and stored equations into the active session.",
+      {"load('my_session.omat')", "load project_eqs"},
+      {"save", "whos", "equations"},
+      {"restore", "import", "equations", "workspace"}
     },
 
     // Linear Algebra & Solvers
@@ -1050,12 +1156,216 @@ Value Session::getVariable(const std::string& name) const {
 
 void Session::clear() {
   workspace_.clear();
+  equations_.clear();
   setVariable("pi", Value(3.14159265358979323846));
   setVariable("eps", Value(2.2204460492503131e-16));
 }
 
 void Session::clearVariable(const std::string& name) {
   workspace_.erase(name);
+}
+
+void Session::setEquation(const std::string& name, const std::vector<std::string>& params, const std::string& expr) {
+  StoredEquation eq;
+  eq.name = name;
+  eq.params = params;
+  eq.expression = trim(expr);
+  std::ostringstream ss;
+  ss << "@(";
+  for (size_t i = 0; i < params.size(); ++i) {
+    if (i > 0) ss << ", ";
+    ss << params[i];
+  }
+  ss << ") " << eq.expression;
+  eq.rawDefinition = ss.str();
+  equations_[name] = std::move(eq);
+}
+
+bool Session::hasEquation(const std::string& name) const {
+  return equations_.find(name) != equations_.end();
+}
+
+StoredEquation Session::getEquation(const std::string& name) const {
+  auto it = equations_.find(name);
+  if (it != equations_.end()) return it->second;
+  throw std::runtime_error("Unrecognized equation '" + name + "'.");
+}
+
+void Session::removeEquation(const std::string& name) {
+  equations_.erase(name);
+}
+
+std::vector<StoredEquation> Session::getEquations() const {
+  std::vector<StoredEquation> list;
+  list.reserve(equations_.size());
+  for (const auto& [k, eq] : equations_) {
+    list.push_back(eq);
+  }
+  return list;
+}
+
+bool Session::saveWorkspace(const std::string& filepath, const std::vector<std::string>& names) const {
+  std::string target = filepath.empty() ? "openmat_workspace.omat" : filepath;
+  std::filesystem::path p(target);
+  if (!p.has_extension()) {
+    target += ".omat";
+  }
+
+  std::ofstream out(target);
+  if (!out.is_open()) return false;
+
+  out << "# OpenMat Workspace & Equations v1\n";
+
+  auto shouldInclude = [&](const std::string& key) {
+    if (names.empty()) return true;
+    return std::find(names.begin(), names.end(), key) != names.end();
+  };
+
+  for (const auto& [name, eq] : equations_) {
+    if (!shouldInclude(name)) continue;
+    out << "EQ|" << name << "|";
+    for (size_t i = 0; i < eq.params.size(); ++i) {
+      if (i > 0) out << ",";
+      out << eq.params[i];
+    }
+    out << "|" << eq.expression << "\n";
+  }
+
+  for (const auto& [name, val] : workspace_) {
+    if (name == "pi" || name == "eps") {
+      if (names.empty()) continue;
+    }
+    if (!shouldInclude(name)) continue;
+    if (val.classId() == ClassID::Char) {
+      std::string s = valueToCharString(val);
+      std::string esc;
+      for (char c : s) {
+        if (c == '\\') esc += "\\\\";
+        else if (c == '\n') esc += "\\n";
+        else if (c == '\r') esc += "\\r";
+        else esc += c;
+      }
+      out << "STR|" << name << "|" << esc << "\n";
+    } else {
+      out << "VAR|" << name << "|" << val.dims().rows() << "|" << val.dims().cols() << "|double|";
+      out << std::setprecision(17);
+      size_t n = val.numel();
+      for (size_t i = 0; i < n; ++i) {
+        if (i > 0) out << " ";
+        out << val.asArray().getScalar(i);
+      }
+      out << "\n";
+    }
+  }
+  return out.good();
+}
+
+bool Session::loadWorkspace(const std::string& filepath, std::string* summaryOut) {
+  std::string base = filepath.empty() ? "openmat_workspace.omat" : filepath;
+  std::vector<std::string> prefixes = {"", "../", "../../", "../../../"};
+  std::error_code ec;
+  std::string found;
+  for (const auto& pref : prefixes) {
+    std::string c = pref + base;
+    if (std::filesystem::exists(c, ec) && !std::filesystem::is_directory(c, ec)) {
+      found = c;
+      break;
+    }
+    if (!std::filesystem::path(c).has_extension()) {
+      if (std::filesystem::exists(c + ".omat", ec) && !std::filesystem::is_directory(c + ".omat", ec)) {
+        found = c + ".omat";
+        break;
+      }
+    }
+  }
+  if (found.empty()) return false;
+
+  std::ifstream in(found);
+  if (!in.is_open()) return false;
+
+  size_t loadedVars = 0;
+  size_t loadedEqs = 0;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.empty() || line[0] == '#') continue;
+
+    if (line.rfind("EQ|", 0) == 0) {
+      size_t p1 = 3;
+      size_t p2 = line.find('|', p1);
+      size_t p3 = (p2 != std::string::npos) ? line.find('|', p2 + 1) : std::string::npos;
+      if (p2 == std::string::npos || p3 == std::string::npos) continue;
+      std::string name = trim(line.substr(p1, p2 - p1));
+      std::string paramsStr = line.substr(p2 + 1, p3 - p2 - 1);
+      std::string exprStr = trim(line.substr(p3 + 1));
+
+      std::vector<std::string> params;
+      std::istringstream pss(paramsStr);
+      std::string tok;
+      while (std::getline(pss, tok, ',')) {
+        std::string pt = trim(tok);
+        if (!pt.empty()) params.push_back(pt);
+      }
+      if (isIdentifier(name) && !params.empty() && !exprStr.empty()) {
+        setEquation(name, params, exprStr);
+        loadedEqs++;
+      }
+    } else if (line.rfind("STR|", 0) == 0) {
+      size_t p1 = 4;
+      size_t p2 = line.find('|', p1);
+      if (p2 == std::string::npos) continue;
+      std::string name = trim(line.substr(p1, p2 - p1));
+      std::string raw = line.substr(p2 + 1);
+      std::string unesc;
+      for (size_t i = 0; i < raw.size(); ++i) {
+        if (raw[i] == '\\' && i + 1 < raw.size()) {
+          if (raw[i + 1] == 'n') { unesc += '\n'; ++i; }
+          else if (raw[i + 1] == 'r') { unesc += '\r'; ++i; }
+          else if (raw[i + 1] == '\\') { unesc += '\\'; ++i; }
+          else unesc += raw[i];
+        } else {
+          unesc += raw[i];
+        }
+      }
+      if (isIdentifier(name)) {
+        setVariable(name, Value(Array(unesc)));
+        loadedVars++;
+      }
+    } else if (line.rfind("VAR|", 0) == 0) {
+      std::vector<std::string> parts;
+      size_t pos = 0;
+      for (int k = 0; k < 5; ++k) {
+        size_t nxt = line.find('|', pos);
+        if (nxt == std::string::npos) break;
+        parts.push_back(line.substr(pos, nxt - pos));
+        pos = nxt + 1;
+      }
+      if (parts.size() < 5) continue;
+      std::string name = trim(parts[1]);
+      size_t rows = static_cast<size_t>(std::stoull(parts[2]));
+      size_t cols = static_cast<size_t>(std::stoull(parts[3]));
+      std::string valsStr = line.substr(pos);
+
+      Array arr(Dims(rows, cols), ClassID::Double);
+      std::istringstream vss(valsStr);
+      double v = 0.0;
+      size_t idx = 0;
+      size_t total = rows * cols;
+      while (idx < total && (vss >> v)) {
+        arr.setScalar(idx++, v);
+      }
+      if (isIdentifier(name) && idx == total) {
+        setVariable(name, Value(arr));
+        loadedVars++;
+      }
+    }
+  }
+
+  if (summaryOut) {
+    std::ostringstream ss;
+    ss << "Loaded " << loadedVars << " variable(s) and " << loadedEqs << " equation(s) from '" << found << "'.\n";
+    *summaryOut = ss.str();
+  }
+  return true;
 }
 
 std::vector<WorkspaceVar> Session::getWorkspaceVariables() const {
@@ -1092,7 +1402,9 @@ EvalResult Session::eval(const std::string& line) {
   std::string lowerS = s;
   std::transform(lowerS.begin(), lowerS.end(), lowerS.begin(), [](unsigned char c) { return (char)::tolower(c); });
   if (lowerS == "help" || lowerS.rfind("help ", 0) == 0 || lowerS.rfind("help<", 0) == 0 || lowerS.rfind("help(", 0) == 0 ||
-      lowerS == "run" || lowerS.rfind("run ", 0) == 0 || lowerS.rfind("run(", 0) == 0) {
+      lowerS == "run" || lowerS.rfind("run ", 0) == 0 || lowerS.rfind("run(", 0) == 0 ||
+      lowerS == "save" || lowerS.rfind("save ", 0) == 0 || lowerS.rfind("save(", 0) == 0 ||
+      lowerS == "load" || lowerS.rfind("load ", 0) == 0 || lowerS.rfind("load(", 0) == 0) {
     try {
       return evalStatement(s);
     } catch (const std::exception& ex) {
@@ -1322,6 +1634,73 @@ EvalResult Session::evalStatement(std::string stmt) {
     holdState_ = !holdState_;
     return {true, holdState_ ? "Hold is on\n" : "Hold is off\n", suppressed};
   }
+  if (stmt == "grid on" || stmt == "grid off" || stmt == "grid") {
+    std::string mode = (stmt == "grid on") ? "on" : (stmt == "grid off" ? "off" : "toggle");
+    if (plotMetaCb_) plotMetaCb_("grid", mode);
+    return {true, "", suppressed};
+  }
+  if (stmt == "axis equal" || stmt == "axis normal") {
+    if (plotMetaCb_) plotMetaCb_("axis", (stmt == "axis equal") ? "equal" : "normal");
+    return {true, "", suppressed};
+  }
+  if (stmt == "equations") {
+    std::ostringstream ss;
+    if (equations_.empty()) {
+      ss << "  No stored equations defined. Define one with e.g.: f = @(x) sin(x) + x.^2\n";
+    } else {
+      ss << "  Stored Equations:\n\n";
+      for (const auto& [name, eq] : equations_) {
+        ss << "  " << std::left << std::setw(12) << name << " = " << eq.rawDefinition << "\n";
+      }
+      ss << "\n";
+    }
+    return {true, ss.str(), false};
+  }
+  if (stmt == "save" || stmt.rfind("save ", 0) == 0 || (stmt.rfind("save(", 0) == 0 && stmt.back() == ')')) {
+    std::string target = "openmat_workspace.omat";
+    std::vector<std::string> varNames;
+    if (stmt.rfind("save(", 0) == 0) {
+      std::string inner = trim(stmt.substr(5, stmt.size() - 6));
+      std::istringstream iss(inner);
+      std::string tok;
+      bool first = true;
+      while (std::getline(iss, tok, ',')) {
+        std::string s = stripQuotes(tok);
+        if (s.empty()) continue;
+        if (first) { target = s; first = false; }
+        else varNames.push_back(s);
+      }
+    } else if (stmt.rfind("save ", 0) == 0) {
+      std::istringstream iss(trim(stmt.substr(5)));
+      std::string tok;
+      bool first = true;
+      while (iss >> tok) {
+        std::string s = stripQuotes(tok);
+        if (first) { target = s; first = false; }
+        else varNames.push_back(s);
+      }
+    }
+    if (!saveWorkspace(target, varNames)) {
+      return {false, "Error: Could not save workspace to '" + target + "'.\n", false};
+    }
+    std::filesystem::path p(target);
+    std::string actualName = p.has_extension() ? target : (target + ".omat");
+    return {true, suppressed ? "" : ("Saved workspace and equations to '" + actualName + "'.\n"), suppressed};
+  }
+  if (stmt == "load" || stmt.rfind("load ", 0) == 0 || (stmt.rfind("load(", 0) == 0 && stmt.back() == ')')) {
+    std::string target = "openmat_workspace.omat";
+    if (stmt.rfind("load(", 0) == 0) {
+      target = stripQuotes(stmt.substr(5, stmt.size() - 6));
+    } else if (stmt.rfind("load ", 0) == 0) {
+      target = stripQuotes(stmt.substr(5));
+    }
+    if (target.empty()) target = "openmat_workspace.omat";
+    std::string summary;
+    if (!loadWorkspace(target, &summary)) {
+      return {false, "Error: Could not load workspace file '" + target + "'.\n", false};
+    }
+    return {true, suppressed ? "" : summary, suppressed};
+  }
   if (stmt == "help" || stmt.rfind("help ", 0) == 0 || stmt.rfind("help<", 0) == 0 || stmt.rfind("help(", 0) == 0) {
     std::string topic = "";
     if (stmt.size() > 4) {
@@ -1372,12 +1751,51 @@ EvalResult Session::evalStatement(std::string stmt) {
     return {true, ss.str(), false};
   }
 
-  // Assignment: name = expr
+  // Assignment: name = expr, or equation shorthand f(x) = expr
   size_t eqPos = stmt.find('=');
   if (eqPos != std::string::npos && (eqPos + 1 >= stmt.size() || stmt[eqPos + 1] != '=') &&
       (eqPos == 0 || stmt[eqPos - 1] != '=' && stmt[eqPos - 1] != '~' && stmt[eqPos - 1] != '<' && stmt[eqPos - 1] != '>')) {
     std::string lhs = trim(stmt.substr(0, eqPos));
     std::string rhs = trim(stmt.substr(eqPos + 1));
+
+    // 1. Anonymous function handle: f = @(x) sin(x)
+    std::vector<std::string> eqParams;
+    std::string eqBody;
+    if (isIdentifier(lhs) && parseAnonymousFunction(rhs, eqParams, eqBody)) {
+      setEquation(lhs, eqParams, eqBody);
+      std::string out = "";
+      if (!suppressed) {
+        out = lhs + " =\n\n  function_handle with value:\n\n    " + getEquation(lhs).rawDefinition + "\n\n";
+      }
+      return {true, out, suppressed};
+    }
+
+    // 2. Mathematical shorthand: f(x) = sin(x) or g(x, y) = x.^2 + y.^2
+    size_t lp = lhs.find('(');
+    if (lp != std::string::npos && lhs.back() == ')') {
+      std::string eqName = trim(lhs.substr(0, lp));
+      std::string pStr = lhs.substr(lp + 1, lhs.size() - lp - 2);
+      if (isIdentifier(eqName) && !hasVariable(eqName)) {
+        std::vector<std::string> params;
+        std::istringstream pss(pStr);
+        std::string tok;
+        bool validParams = true;
+        while (std::getline(pss, tok, ',')) {
+          std::string p = trim(tok);
+          if (!isIdentifier(p)) { validParams = false; break; }
+          params.push_back(p);
+        }
+        if (validParams && !params.empty() && !rhs.empty()) {
+          setEquation(eqName, params, rhs);
+          std::string out = "";
+          if (!suppressed) {
+            out = eqName + " =\n\n  function_handle with value:\n\n    " + getEquation(eqName).rawDefinition + "\n\n";
+          }
+          return {true, out, suppressed};
+        }
+      }
+    }
+
     if (isIdentifier(lhs)) {
       Value val = evalExpression(rhs);
       setVariable(lhs, val);
@@ -1512,6 +1930,9 @@ Value Session::evalExpression(std::string expr) {
       else if (pDepth == 0) {
         for (const auto& op : ops) {
           if (i + op.size() <= expr.size() && expr.substr(i, op.size()) == op) {
+            if ((op == "*" || op == "/" || op == "^") && i > 0 && expr[i - 1] == '.') {
+              continue; // Let the next iteration match '.*', './', or '.^'
+            }
             if ((op == "-" || op == "+") && (i == 0 || expr[i - 1] == '(' || expr[i - 1] == '[' ||
                 expr[i - 1] == '+' || expr[i - 1] == '-' || expr[i - 1] == '*' || expr[i - 1] == '/')) {
               continue;
@@ -1570,6 +1991,148 @@ Value Session::evalExpression(std::string expr) {
     }
     if (aStart < argsStr.size() || !argsStr.empty()) {
       argTokens.push_back(argsStr.substr(aStart));
+    }
+
+    // Intercept fplot(f, [xmin, xmax]) and fsurf(g, [xmin, xmax, ymin, ymax]) before eager arg evaluation
+    if (fn == "fplot" && !argTokens.empty()) {
+      std::string fnTok = trim(argTokens[0]);
+      std::vector<std::string> params;
+      std::string eqBody;
+      std::string label;
+      if (parseAnonymousFunction(fnTok, params, eqBody)) {
+        label = fnTok;
+      } else if (isIdentifier(fnTok) && hasEquation(fnTok)) {
+        StoredEquation eq = getEquation(fnTok);
+        params = eq.params;
+        eqBody = eq.expression;
+        label = fnTok + "(" + params[0] + ") = " + eqBody;
+      } else {
+        throw std::runtime_error("FPLOT requires a stored equation name or @(x) function handle.");
+      }
+      if (params.size() != 1) {
+        throw std::runtime_error("FPLOT requires a single-variable function @(x).");
+      }
+
+      double xmin = -5.0, xmax = 5.0;
+      if (argTokens.size() >= 2) {
+        Value dom = evalExpression(trim(argTokens[1]));
+        if (dom.numel() >= 2) {
+          xmin = dom.asArray().getScalar(0);
+          xmax = dom.asArray().getScalar(1);
+        }
+      }
+      if (xmax <= xmin) xmax = xmin + 1.0;
+
+      const size_t N = 400;
+      Array xsArr = Array::linspace(xmin, xmax, N);
+      std::vector<double> xs(N), ys(N);
+
+      const std::string& pName = params[0];
+      bool hadSaved = hasVariable(pName);
+      Value savedVal = hadSaved ? getVariable(pName) : Value();
+      auto restore = [&]() {
+        if (hadSaved) setVariable(pName, savedVal);
+        else clearVariable(pName);
+      };
+
+      try {
+        setVariable(pName, Value(xsArr));
+        Value yRes = evalExpression(eqBody);
+        for (size_t i = 0; i < N; ++i) {
+          xs[i] = xsArr.getScalar(i);
+          ys[i] = yRes.isScalar() ? yRes.toDouble() : yRes.asArray().getScalar(i);
+        }
+        restore();
+      } catch (...) {
+        restore();
+        throw;
+      }
+
+      if (plot2dCb_) {
+        if (!holdState_ && plotClearCb_) plotClearCb_(false);
+        plot2dCb_(label, xs, ys);
+      }
+      return Value(0.0);
+    }
+
+    if (fn == "fsurf" && !argTokens.empty()) {
+      std::string fnTok = trim(argTokens[0]);
+      std::vector<std::string> params;
+      std::string eqBody;
+      std::string label;
+      if (parseAnonymousFunction(fnTok, params, eqBody)) {
+        label = fnTok;
+      } else if (isIdentifier(fnTok) && hasEquation(fnTok)) {
+        StoredEquation eq = getEquation(fnTok);
+        params = eq.params;
+        eqBody = eq.expression;
+        label = fnTok + "(" + params[0] + "," + (params.size() > 1 ? params[1] : "") + ") = " + eqBody;
+      } else {
+        throw std::runtime_error("FSURF requires a stored 2-variable equation or @(x, y) handle.");
+      }
+      if (params.size() != 2) {
+        throw std::runtime_error("FSURF requires a 2-variable function @(x, y).");
+      }
+
+      double xmin = -3.0, xmax = 3.0, ymin = -3.0, ymax = 3.0;
+      if (argTokens.size() >= 2) {
+        Value dom = evalExpression(trim(argTokens[1]));
+        if (dom.numel() >= 4) {
+          xmin = dom.asArray().getScalar(0);
+          xmax = dom.asArray().getScalar(1);
+          ymin = dom.asArray().getScalar(2);
+          ymax = dom.asArray().getScalar(3);
+        } else if (dom.numel() >= 2) {
+          xmin = ymin = dom.asArray().getScalar(0);
+          xmax = ymax = dom.asArray().getScalar(1);
+        }
+      }
+      if (xmax <= xmin) xmax = xmin + 1.0;
+      if (ymax <= ymin) ymax = ymin + 1.0;
+
+      const size_t N = 45;
+      Array X(Dims(N, N), ClassID::Double);
+      Array Y(Dims(N, N), ClassID::Double);
+      double dx = (xmax - xmin) / static_cast<double>(N - 1);
+      double dy = (ymax - ymin) / static_cast<double>(N - 1);
+      for (size_t r = 0; r < N; ++r) {
+        double yv = ymin + r * dy;
+        for (size_t c = 0; c < N; ++c) {
+          X.set(r, c, xmin + c * dx);
+          Y.set(r, c, yv);
+        }
+      }
+
+      const std::string& p0 = params[0];
+      const std::string& p1 = params[1];
+      bool had0 = hasVariable(p0);
+      bool had1 = hasVariable(p1);
+      Value saved0 = had0 ? getVariable(p0) : Value();
+      Value saved1 = had1 ? getVariable(p1) : Value();
+      auto restore = [&]() {
+        if (had0) setVariable(p0, saved0); else clearVariable(p0);
+        if (had1) setVariable(p1, saved1); else clearVariable(p1);
+      };
+
+      std::vector<double> zVec(N * N);
+      try {
+        setVariable(p0, Value(X));
+        setVariable(p1, Value(Y));
+        Value zRes = evalExpression(eqBody);
+        for (size_t i = 0; i < N * N; ++i) {
+          zVec[i] = zRes.isScalar() ? zRes.toDouble() : zRes.asArray().getScalar(i);
+        }
+        restore();
+      } catch (...) {
+        restore();
+        throw;
+      }
+
+      if (plot3dCb_) {
+        if (!holdState_ && plotClearCb_) plotClearCb_(true);
+        plot3dCb_(label, N, N, zVec);
+      }
+      return Value(0.0);
     }
 
     std::vector<Value> args;
@@ -1827,6 +2390,44 @@ Value Session::evalExpression(std::string expr) {
     if (fn == "gpuArray" && !args.empty()) return Value(args[0].asArray().toGpu());
     if (fn == "gather" && !args.empty()) return Value(args[0].asArray().toCpu());
 
+    // Plot Metadata Commands: title, xlabel, ylabel, zlabel
+    if ((fn == "title" || fn == "xlabel" || fn == "ylabel" || fn == "zlabel") && !args.empty()) {
+      std::string txt = valueToCharString(args[0]);
+      if (plotMetaCb_) plotMetaCb_(fn, txt);
+      return Value(0.0);
+    }
+
+    // Stored Equations Evaluation: f(x) or g(x, y)
+    if (hasEquation(fn)) {
+      StoredEquation eq = getEquation(fn);
+      if (args.size() != eq.params.size()) {
+        throw std::runtime_error("Equation '" + fn + "' expects " + std::to_string(eq.params.size()) +
+                                 " argument(s), got " + std::to_string(args.size()) + ".");
+      }
+      std::vector<std::pair<std::string, std::pair<bool, Value>>> saved;
+      for (const auto& pName : eq.params) {
+        bool had = hasVariable(pName);
+        saved.push_back({pName, {had, had ? getVariable(pName) : Value()}});
+      }
+      auto restoreAll = [&]() {
+        for (const auto& entry : saved) {
+          if (entry.second.first) setVariable(entry.first, entry.second.second);
+          else clearVariable(entry.first);
+        }
+      };
+      try {
+        for (size_t i = 0; i < eq.params.size(); ++i) {
+          setVariable(eq.params[i], args[i]);
+        }
+        Value res = evalExpression(eq.expression);
+        restoreAll();
+        return res;
+      } catch (...) {
+        restoreAll();
+        throw;
+      }
+    }
+
     // Variable Indexing: A(r, c)
     if (hasVariable(fn) && !args.empty()) {
       Value target = getVariable(fn);
@@ -1843,6 +2444,28 @@ Value Session::evalExpression(std::string expr) {
         return Value(target.asArray().get(r1 - 1, c1 - 1));
       }
     }
+  }
+
+  // 5b. Outer parentheses: (expr)
+  if (expr.size() >= 2 && expr.front() == '(' && expr.back() == ')') {
+    int d = 0;
+    bool wrapsAll = true;
+    for (size_t i = 0; i + 1 < expr.size(); ++i) {
+      if (expr[i] == '(' || expr[i] == '[') d++;
+      else if (expr[i] == ')' || expr[i] == ']') d--;
+      if (d == 0) { wrapsAll = false; break; }
+    }
+    if (wrapsAll) {
+      return evalExpression(expr.substr(1, expr.size() - 2));
+    }
+  }
+
+  // 5c. Unary negation / positive: -expr, +expr
+  if (expr.size() > 1 && expr[0] == '-') {
+    return Value::minus(Value(0.0), evalExpression(expr.substr(1)));
+  }
+  if (expr.size() > 1 && expr[0] == '+') {
+    return evalExpression(expr.substr(1));
   }
 
   // 6. Variable lookup

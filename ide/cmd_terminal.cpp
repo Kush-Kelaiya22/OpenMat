@@ -1,4 +1,5 @@
 #include "cmd_terminal.hpp"
+#include "ui_helpers.hpp"
 #include <algorithm>
 #include <cstring>
 #include "openmat/version.hpp"
@@ -76,13 +77,16 @@ void CommandTerminal::render(const char* title, const std::function<void(const s
 
   // Terminal toolbar options with responsive layout
   ImGui::Checkbox("Word Wrap", &wordWrap);
-  ImGui::SameLine();
+  wrapSameLine(calcButtonWidth("Clear"));
   if (ImGui::SmallButton("Clear")) {
     clear();
   }
-  if (ImGui::GetContentRegionAvail().x > 220.0f) {
+  const char* histHint = "| Up/Down: History";
+  float hintW = ImGui::CalcTextSize(histHint).x + 6.0f;
+  if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + hintW <=
+      ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) {
     ImGui::SameLine();
-    ImGui::TextDisabled("| Use Up/Down arrows for history");
+    ImGui::TextDisabled("%s", histHint);
   }
 
   ImGui::Separator();

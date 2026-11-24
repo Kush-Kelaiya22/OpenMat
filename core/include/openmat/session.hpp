@@ -15,6 +15,13 @@ struct WorkspaceVar {
   std::string deviceStr;
 };
 
+struct StoredEquation {
+  std::string name;
+  std::vector<std::string> params;
+  std::string expression;
+  std::string rawDefinition;
+};
+
 struct EvalResult {
   bool ok = true;
   std::string output;
@@ -41,16 +48,29 @@ public:
   // List all workspace variables (for Workspace panel and `whos`)
   std::vector<WorkspaceVar> getWorkspaceVariables() const;
 
+  // Stored Equations (@(x) ... / f(x) = ...) management
+  void setEquation(const std::string& name, const std::vector<std::string>& params, const std::string& expr);
+  bool hasEquation(const std::string& name) const;
+  StoredEquation getEquation(const std::string& name) const;
+  void removeEquation(const std::string& name);
+  std::vector<StoredEquation> getEquations() const;
+
+  // Persistent Workspace & Equations Save/Load (.omat / .mat)
+  bool saveWorkspace(const std::string& filepath, const std::vector<std::string>& names = {}) const;
+  bool loadWorkspace(const std::string& filepath, std::string* summaryOut = nullptr);
+
   // Plot callbacks
   using Plot2DCallback = std::function<void(const std::string& name, const std::vector<double>& x, const std::vector<double>& y)>;
   using Plot3DCallback = std::function<void(const std::string& title, size_t rows, size_t cols, const std::vector<double>& z)>;
   using Plot3DCurveCallback = std::function<void(const std::string& name, const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& z)>;
   using PlotClearCallback = std::function<void(bool is3D)>;
+  using PlotMetaCallback = std::function<void(const std::string& kind, const std::string& value)>;
 
   void setPlot2DCallback(Plot2DCallback cb) { plot2dCb_ = cb; }
   void setPlot3DCallback(Plot3DCallback cb) { plot3dCb_ = cb; }
   void setPlot3DCurveCallback(Plot3DCurveCallback cb) { plot3dCurveCb_ = cb; }
   void setPlotClearCallback(PlotClearCallback cb) { plotClearCb_ = cb; }
+  void setPlotMetaCallback(PlotMetaCallback cb) { plotMetaCb_ = cb; }
 
   bool isHoldOn() const { return holdState_; }
   void setHoldOn(bool hold) { holdState_ = hold; }
@@ -64,10 +84,12 @@ private:
   Value evalExpression(std::string expr);
 
   std::map<std::string, Value> workspace_;
+  std::map<std::string, StoredEquation> equations_;
   Plot2DCallback plot2dCb_;
   Plot3DCallback plot3dCb_;
   Plot3DCurveCallback plot3dCurveCb_;
   PlotClearCallback plotClearCb_;
+  PlotMetaCallback plotMetaCb_;
   bool holdState_ = false;
   FormatPrecision formatPrecision_ = FormatPrecision::Short;
 };

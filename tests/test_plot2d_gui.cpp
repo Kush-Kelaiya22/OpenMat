@@ -27,6 +27,11 @@ TEST(OpenMatPlot2D, RenderLifecycleNoAsserts) {
   ImGui_ImplOpenGL3_Init("#version 330");
 
   openmat::ide::Plot2D plot;
+  plot.plotTitle = "Test Wave";
+  plot.xLabel = "t (s)";
+  plot.yLabel = "y(t)";
+  plot.equalAspect = true;
+  plot.showOriginAxes = true;
   std::vector<double> x = {0.0, 1.0, 2.0, 3.0, 4.0, 5.0};
   std::vector<double> y1 = {0.0, 0.84, 0.90, 0.14, -0.75, -0.95};
   std::vector<double> y2 = {1.0, 0.54, -0.41, -0.98, -0.65, 0.28};

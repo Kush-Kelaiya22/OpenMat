@@ -1,4 +1,5 @@
 #include "plot3d.hpp"
+#include "ui_helpers.hpp"
 #include <cmath>
 #include <algorithm>
 #include <sstream>
@@ -327,11 +328,11 @@ ImU32 Plot3D::getColorForHeight(double t, float lightingFactor, bool isBackface,
   return IM_COL32((int)(r * 255), (int)(g * 255), (int)(b * 255), a);
 }
 
-ImVec2 Plot3D::project(float x, float y, float z, ImVec2 center, float scale) const {
+void Plot3D::transformWorldPoint(float x, float y, float z, float& ox, float& oy, float& oz) const {
   // Apply vertical exaggeration (Z-scale)
   z = z * zScale;
 
-  // 1. Local object rotations
+  // Local object rotations
   if (rotAngleX != 0.0f || rotAngleY != 0.0f || rotAngleZ != 0.0f) {
     float rx = rotAngleX * DEG_TO_RAD;
     float ry = rotAngleY * DEG_TO_RAD;
@@ -353,15 +354,24 @@ ImVec2 Plot3D::project(float x, float y, float z, ImVec2 center, float scale) co
     x = x3; y = y3;
   }
 
-  // 2. Camera View Projection
+  ox = x;
+  oy = y;
+  oz = z;
+}
+
+ImVec2 Plot3D::project(float x, float y, float z, ImVec2 center, float scale) const {
+  float wx, wy, wz;
+  transformWorldPoint(x, y, z, wx, wy, wz);
+
+  // Camera View Projection
   float az = azimuth * DEG_TO_RAD;
   float el = elevation * DEG_TO_RAD;
 
   float cosAz = std::cos(az), sinAz = std::sin(az);
   float cosEl = std::cos(el), sinEl = std::sin(el);
 
-  float camX = -sinAz * x + cosAz * y;
-  float camY = -cosAz * sinEl * x - sinAz * sinEl * y + cosEl * z;
+  float camX = -sinAz * wx + cosAz * wy;
+  float camY = -cosAz * sinEl * wx - sinAz * sinEl * wy + cosEl * wz;
 
   return ImVec2(center.x + pan.x + camX * scale, center.y + pan.y - camY * scale);
 }
@@ -595,13 +605,19 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
   drawList->AddLine(cornerOrigin, cornerX, seamCol, 2.0f);
   drawList->AddLine(cornerOrigin, cornerY, seamCol, 2.0f);
 
-  // 6. Dynamic Tick Numbering & Axis Indicators along the Outer Perimeter
+  // 6. Dynamic Tick Numbering & Axis Indicators along the Outer Perimeter (with screen-space overlap guard)
   if (showPlaneNumbers) {
     char buf[32];
+    auto farEnough = [](ImVec2 a, ImVec2 b, float minDist) {
+      float dx = a.x - b.x;
+      float dy = a.y - b.y;
+      return (dx * dx + dy * dy) >= (minDist * minDist);
+    };
 
     // --- X Axis Numbers along front edge of XY plane (at y = frontY, z = backZ) ---
     double startX = std::floor(minX / stepX) * stepX;
     double endX = std::ceil(maxX / stepX) * stepX;
+    ImVec2 prevXLabel(-1e9f, -1e9f);
     for (double gx = startX; gx <= endX + stepX * 0.01; gx += stepX) {
       if (gx < minX - 1e-4 || gx > maxX + 1e-4) continue;
       ImVec2 pBase = project((float)gx, frontY, backZ, center, scale);
@@ -609,24 +625,22 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
       ImVec2 pTick = project((float)gx, frontY + tickSign * 0.03f * sideL, backZ, center, scale);
       drawList->AddLine(pBase, pTick, borderCol, 1.2f);
 
-      if (std::abs(gx) < 1e-9) {
-        std::snprintf(buf, sizeof(buf), "0");
-      } else if (stepX >= 1.0) {
-        std::snprintf(buf, sizeof(buf), "%.0f", gx);
-      } else if (stepX >= 0.1) {
-        std::snprintf(buf, sizeof(buf), "%.1f", gx);
-      } else {
-        std::snprintf(buf, sizeof(buf), "%.2f", gx);
+      if (farEnough(pTick, prevXLabel, 32.0f)) {
+        if (std::abs(gx) < 1e-9) std::snprintf(buf, sizeof(buf), "0");
+        else if (stepX >= 1.0) std::snprintf(buf, sizeof(buf), "%.0f", gx);
+        else if (stepX >= 0.1) std::snprintf(buf, sizeof(buf), "%.1f", gx);
+        else std::snprintf(buf, sizeof(buf), "%.2f", gx);
+        drawList->AddText(ImVec2(pTick.x - 8.0f, pTick.y + (tickSign > 0 ? 2.0f : -16.0f)), tickTextCol, buf);
+        prevXLabel = pTick;
       }
-      drawList->AddText(ImVec2(pTick.x - 8.0f, pTick.y + (tickSign > 0 ? 2.0f : -16.0f)), tickTextCol, buf);
     }
-    // +X Label
     ImVec2 pXMax = project(maxX, frontY, backZ, center, scale);
-    drawList->AddText(ImVec2(pXMax.x + 8.0f, pXMax.y - 7.0f), axisColX, "+X");
+    drawList->AddText(ImVec2(pXMax.x + 8.0f, pXMax.y - 7.0f), axisColX, xLabel.empty() ? "+X" : xLabel.c_str());
 
     // --- Y Axis Numbers along other front edge of XY plane (at x = frontX, z = backZ) ---
     double startY = std::floor(minY / stepY) * stepY;
     double endY = std::ceil(maxY / stepY) * stepY;
+    ImVec2 prevYLabel(-1e9f, -1e9f);
     for (double gy = startY; gy <= endY + stepY * 0.01; gy += stepY) {
       if (gy < minY - 1e-4 || gy > maxY + 1e-4) continue;
       ImVec2 pBase = project(frontX, (float)gy, backZ, center, scale);
@@ -634,24 +648,22 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
       ImVec2 pTick = project(frontX + tickSign * 0.03f * sideL, (float)gy, backZ, center, scale);
       drawList->AddLine(pBase, pTick, borderCol, 1.2f);
 
-      if (std::abs(gy) < 1e-9) {
-        std::snprintf(buf, sizeof(buf), "0");
-      } else if (stepY >= 1.0) {
-        std::snprintf(buf, sizeof(buf), "%.0f", gy);
-      } else if (stepY >= 0.1) {
-        std::snprintf(buf, sizeof(buf), "%.1f", gy);
-      } else {
-        std::snprintf(buf, sizeof(buf), "%.2f", gy);
+      if (farEnough(pTick, prevYLabel, 32.0f)) {
+        if (std::abs(gy) < 1e-9) std::snprintf(buf, sizeof(buf), "0");
+        else if (stepY >= 1.0) std::snprintf(buf, sizeof(buf), "%.0f", gy);
+        else if (stepY >= 0.1) std::snprintf(buf, sizeof(buf), "%.1f", gy);
+        else std::snprintf(buf, sizeof(buf), "%.2f", gy);
+        drawList->AddText(ImVec2(pTick.x + (tickSign > 0 ? 4.0f : -24.0f), pTick.y - 7.0f), tickTextCol, buf);
+        prevYLabel = pTick;
       }
-      drawList->AddText(ImVec2(pTick.x + (tickSign > 0 ? 4.0f : -24.0f), pTick.y - 7.0f), tickTextCol, buf);
     }
-    // +Y Label
     ImVec2 pYMax = project(frontX, maxY, backZ, center, scale);
-    drawList->AddText(ImVec2(pYMax.x + 8.0f, pYMax.y - 7.0f), axisColY, "+Y");
+    drawList->AddText(ImVec2(pYMax.x + 8.0f, pYMax.y - 7.0f), axisColY, yLabel.empty() ? "+Y" : yLabel.c_str());
 
     // --- Z Axis Numbers along front vertical edge (at x = frontX, y = backY, z = gz) ---
     double startZ = std::floor(minZ / stepZ) * stepZ;
     double endZ = std::ceil(maxZ / stepZ) * stepZ;
+    ImVec2 prevZLabel(-1e9f, -1e9f);
     for (double gz = startZ; gz <= endZ + stepZ * 0.01; gz += stepZ) {
       if (gz < minZ - 1e-4 || gz > maxZ + 1e-4) continue;
       ImVec2 pBase = project(frontX, backY, (float)gz, center, scale);
@@ -659,20 +671,17 @@ void Plot3D::drawBackdropPlanes(ImDrawList* drawList, ImVec2 center, float scale
       ImVec2 pTick = project(frontX + tickSign * 0.03f * sideL, backY, (float)gz, center, scale);
       drawList->AddLine(pBase, pTick, borderCol, 1.2f);
 
-      if (std::abs(gz) < 1e-9) {
-        std::snprintf(buf, sizeof(buf), "0");
-      } else if (stepZ >= 1.0) {
-        std::snprintf(buf, sizeof(buf), "%.0f", gz);
-      } else if (stepZ >= 0.1) {
-        std::snprintf(buf, sizeof(buf), "%.1f", gz);
-      } else {
-        std::snprintf(buf, sizeof(buf), "%.2f", gz);
+      if (farEnough(pTick, prevZLabel, 26.0f)) {
+        if (std::abs(gz) < 1e-9) std::snprintf(buf, sizeof(buf), "0");
+        else if (stepZ >= 1.0) std::snprintf(buf, sizeof(buf), "%.0f", gz);
+        else if (stepZ >= 0.1) std::snprintf(buf, sizeof(buf), "%.1f", gz);
+        else std::snprintf(buf, sizeof(buf), "%.2f", gz);
+        drawList->AddText(ImVec2(pTick.x - 30.0f, pTick.y - 7.0f), tickTextCol, buf);
+        prevZLabel = pTick;
       }
-      drawList->AddText(ImVec2(pTick.x - 30.0f, pTick.y - 7.0f), tickTextCol, buf);
     }
-    // +Z Label
     ImVec2 pZMax = project(frontX, backY, maxZ, center, scale);
-    drawList->AddText(ImVec2(pZMax.x - 22.0f, pZMax.y - 18.0f), axisColZ, "+Z");
+    drawList->AddText(ImVec2(pZMax.x - 22.0f, pZMax.y - 18.0f), axisColZ, zLabel.empty() ? "+Z" : zLabel.c_str());
   }
 }
 
@@ -1063,174 +1072,123 @@ void Plot3D::render(const char* title, bool* p_open) {
     return;
   }
 
-  auto responsiveSameLine = [](float nextItemWidth) {
-    if (ImGui::GetContentRegionAvail().x >= nextItemWidth + ImGui::GetStyle().ItemSpacing.x + 4.0f) {
-      ImGui::SameLine();
-    }
-  };
+  // Sleek 1-Row MATLAB 3D Figure Toolbar with non-overlapping responsive wrapping
+  if (toolbarButton("Reset", true, "Reset camera view (Double-Click)")) resetView();
 
-  // Row 1: Camera Presets, Zoom & Reset
-  if (ImGui::Button("Reset View")) {
-    resetView();
+  if (toolbarButton("View...")) ImGui::OpenPopup("Plot3DViewPopup");
+  if (ImGui::BeginPopup("Plot3DViewPopup")) {
+    if (ImGui::MenuItem("3D Isometric")) setViewIsometric();
+    if (ImGui::MenuItem("Top (XY)")) setViewTop();
+    if (ImGui::MenuItem("Front (XZ)")) setViewFront();
+    if (ImGui::MenuItem("Side (YZ)")) setViewSide();
+    ImGui::Separator();
+    if (ImGui::MenuItem("Zoom In (+)")) zoomIn(1.25f);
+    if (ImGui::MenuItem("Zoom Out (-)")) zoomOut(1.25f);
+    ImGui::EndPopup();
   }
-  responsiveSameLine(85.0f);
-  if (ImGui::Button("3D Iso")) {
-    setViewIsometric();
-  }
-  responsiveSameLine(70.0f);
-  if (ImGui::Button("Top (XY)")) {
-    setViewTop();
-  }
-  responsiveSameLine(75.0f);
-  if (ImGui::Button("Front (XZ)")) {
-    setViewFront();
-  }
-  responsiveSameLine(70.0f);
-  if (ImGui::Button("Side (YZ)")) {
-    setViewSide();
-  }
-  responsiveSameLine(85.0f);
-  if (ImGui::Button(holdState ? "Hold: ON" : "Hold: OFF")) {
-    holdState = !holdState;
-  }
-  responsiveSameLine(90.0f);
-  if (ImGui::Button("Zoom In (+)")) {
-    zoomIn(1.25f);
-  }
-  responsiveSameLine(95.0f);
-  if (ImGui::Button("Zoom Out (-)")) {
-    zoomOut(1.25f);
-  }
-  responsiveSameLine(115.0f);
-  ImGui::SetNextItemWidth(75.0f);
-  ImGui::SliderFloat("Zoom", &zoom, 0.15f, 10.0f, "%.2fx");
 
-  // Row 2: Shading, Colormap, & Feature Toggles
+  if (toolbarButton(holdState ? "Hold: ON" : "Hold: OFF")) holdState = !holdState;
+
+  wrapSameLine(112.0f);
   ImGui::SetNextItemWidth(110.0f);
   int currentMode = static_cast<int>(mode);
-  const char* modeNames[] = {"Faceted Shaded", "Smooth Shaded", "Wireframe Mesh", "Scatter Points"};
+  const char* modeNames[] = {"Faceted", "Smooth", "Wireframe", "Points"};
   if (ImGui::Combo("##Mode", &currentMode, modeNames, 4)) {
     mode = static_cast<Plot3DMode>(currentMode);
   }
-  responsiveSameLine(105.0f);
+
+  wrapSameLine(102.0f);
   ImGui::SetNextItemWidth(100.0f);
   int currentCmap = static_cast<int>(colormap);
-  const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot", "Cool", "Plasma", "Turbo", "Desmos", "Desmos Sunset"};
+  const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot", "Cool", "Plasma", "Turbo", "Desmos", "Sunset"};
   if (ImGui::Combo("##Colormap", &currentCmap, cmapNames, 9)) {
     colormap = static_cast<Colormap>(currentCmap);
   }
-  responsiveSameLine(85.0f);
-  ImGui::Checkbox("3 Planes", &showBackdropPlanes);
-  responsiveSameLine(60.0f);
-  ImGui::Checkbox("Fill", &showPlaneFills);
-  responsiveSameLine(65.0f);
-  ImGui::Checkbox("Numbers", &showPlaneNumbers);
-  responsiveSameLine(60.0f);
-  ImGui::Checkbox("Grid", &showGrid);
-  responsiveSameLine(60.0f);
-  ImGui::Checkbox("Box", &showBox);
-  responsiveSameLine(65.0f);
-  ImGui::Checkbox("Gloss", &specularGloss);
-  responsiveSameLine(75.0f);
-  ImGui::Checkbox("Dual-Tone", &dualToneShading);
-  responsiveSameLine(100.0f);
-  ImGui::SetNextItemWidth(70.0f);
-  ImGui::SliderFloat("Opacity", &surfaceAlpha, 0.3f, 1.0f, "%.2f");
-  responsiveSameLine(100.0f);
-  ImGui::SetNextItemWidth(70.0f);
-  ImGui::SliderFloat("Z-Scale", &zScale, 0.2f, 3.0f, "%.1fx");
 
-  // Row 3: Media Export (Images & Videos) & Transform Controls
-  if (ImGui::Button("Save Image")) {
-    saveImage("plot3d.png");
+  if (toolbarButton("Options...")) ImGui::OpenPopup("Plot3DOptionsPopup");
+  if (ImGui::BeginPopup("Plot3DOptionsPopup")) {
+    ImGui::MenuItem("3 Backdrop Planes", nullptr, &showBackdropPlanes);
+    ImGui::MenuItem("Acrylic Plane Fill", nullptr, &showPlaneFills);
+    ImGui::MenuItem("Plane Tick Numbers", nullptr, &showPlaneNumbers);
+    ImGui::MenuItem("Grid Lines", nullptr, &showGrid);
+    ImGui::MenuItem("Bounding Box", nullptr, &showBox);
+    ImGui::MenuItem("Specular Gloss", nullptr, &specularGloss);
+    ImGui::MenuItem("Dual-Tone Underside", nullptr, &dualToneShading);
+    ImGui::MenuItem("Orientation Triad", nullptr, &showTriad);
+    ImGui::MenuItem("Colorbar", nullptr, &showColorbar);
+    ImGui::Separator();
+    ImGui::SetNextItemWidth(140.0f);
+    ImGui::SliderFloat("Opacity", &surfaceAlpha, 0.3f, 1.0f, "%.2f");
+    ImGui::SetNextItemWidth(140.0f);
+    ImGui::SliderFloat("Z-Scale", &zScale, 0.2f, 3.0f, "%.1fx");
+    ImGui::EndPopup();
   }
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("Save 3D Graph as PNG image (plot3d.png)");
-  }
-  responsiveSameLine(115.0f);
-  if (!recorder_.isRecording()) {
-    if (ImGui::Button("360 Turntable Video")) {
-      startTurntableRecording("plot3d_turntable.mp4", 120, 30);
-    }
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Automatically render 360-degree orbit rotation video (plot3d_turntable.mp4)");
-    }
-    responsiveSameLine(95.0f);
-    if (ImGui::Button("Record Video")) {
-      startLiveRecording("plot3d_live.mp4", 30);
-    }
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Record interactive 3D camera pan/orbit/zoom to MP4 video (plot3d_live.mp4)");
-    }
-  } else {
-    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 60, 60, 255));
-    if (recorder_.mode() == MediaRecorderState::Mode::TurntableRecording) {
-      ImGui::Text("TURNTABLE %d/%d f", recorder_.currentFrame(), recorder_.targetFrames());
-    } else {
-      ImGui::Text("REC %.1fs (%d f)", recorder_.durationSeconds(), recorder_.currentFrame());
-    }
-    ImGui::PopStyleColor();
-    responsiveSameLine(95.0f);
-    if (ImGui::Button("Stop & Save")) {
-      stopRecording();
-    }
-  }
-  responsiveSameLine(120.0f);
-  if (ImGui::Button(showTransformPanel_ ? "Hide Controls" : "Controls & Light")) {
+
+  if (toolbarButton(showTransformPanel_ ? "Hide Light" : "Light & Vec")) {
     showTransformPanel_ = !showTransformPanel_;
   }
-  responsiveSameLine(120.0f);
-  if (ImGui::Button(isUndocked_ ? "Dock in Main" : "Separate Window")) {
-    if (isUndocked_) {
-      dockToMain();
+
+  if (recorder_.isRecording()) {
+    wrapSameLine(120.0f);
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 60, 60, 255));
+    if (recorder_.mode() == MediaRecorderState::Mode::TurntableRecording) {
+      ImGui::Text("TURNTABLE %d/%d", recorder_.currentFrame(), recorder_.targetFrames());
     } else {
-      separateToWindow();
+      ImGui::Text("REC %.1fs", recorder_.durationSeconds());
+    }
+    ImGui::PopStyleColor();
+    if (toolbarButton("Stop & Save")) stopRecording();
+  } else {
+    if (toolbarButton("Export...")) ImGui::OpenPopup("Plot3DExportPopup");
+    if (ImGui::BeginPopup("Plot3DExportPopup")) {
+      if (ImGui::MenuItem("Save Image (plot3d.png)")) saveImage("plot3d.png");
+      if (ImGui::MenuItem("360 Turntable Video (plot3d_turntable.mp4)")) startTurntableRecording("plot3d_turntable.mp4", 120, 30);
+      if (ImGui::MenuItem("Record Live Video (plot3d_live.mp4)")) startLiveRecording("plot3d_live.mp4", 30);
+      if (showDataTip_) {
+        ImGui::Separator();
+        if (ImGui::MenuItem("Clear Data Tip")) clearDataTip();
+      }
+      ImGui::EndPopup();
     }
   }
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("Pop this 3D plot out into an independent desktop window (or drag tab)");
+
+  if (toolbarButton(isUndocked_ ? "Dock" : "Undock")) {
+    if (isUndocked_) dockToMain();
+    else separateToWindow();
   }
-  if (showDataTip_) {
-    responsiveSameLine(90.0f);
-    if (ImGui::SmallButton("Clear Pin")) {
-      clearDataTip();
-    }
-  }
-  if (ImGui::GetContentRegionAvail().x > 180.0f) {
+
+  char azElBuf[48];
+  std::snprintf(azElBuf, sizeof(azElBuf), "Az:%.0f El:%.0f %.1fx", azimuth, elevation, zoom);
+  float azW = ImGui::CalcTextSize(azElBuf).x + 6.0f;
+  if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + azW <=
+      ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) {
     ImGui::SameLine();
-    ImGui::TextDisabled("Az: %.0f | El: %.0f | Zoom: %.2fx", azimuth, elevation, zoom);
+    ImGui::TextDisabled("%s", azElBuf);
   }
 
   // Interactive Rotations & Vector Controls Panel with responsive flow
   if (showTransformPanel_) {
     ImGui::Separator();
-    ImGui::Text("Object Rotations (Degrees):");
-    responsiveSameLine(105.0f);
-    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SetNextItemWidth(85.0f);
     ImGui::SliderFloat("Rot X", &rotAngleX, -180.0f, 180.0f, "%.0f");
-    responsiveSameLine(105.0f);
-    ImGui::SetNextItemWidth(100.0f);
+    wrapSameLine(130.0f);
+    ImGui::SetNextItemWidth(85.0f);
     ImGui::SliderFloat("Rot Y", &rotAngleY, -180.0f, 180.0f, "%.0f");
-    responsiveSameLine(105.0f);
-    ImGui::SetNextItemWidth(100.0f);
+    wrapSameLine(130.0f);
+    ImGui::SetNextItemWidth(85.0f);
     ImGui::SliderFloat("Rot Z", &rotAngleZ, -180.0f, 180.0f, "%.0f");
-
-    ImGui::Text("Sun Light Direction:");
-    responsiveSameLine(115.0f);
-    ImGui::SetNextItemWidth(90.0f);
-    ImGui::SliderFloat("Light Azimuth", &lightAzimuth, -180.0f, 180.0f, "%.0f");
-    responsiveSameLine(115.0f);
-    ImGui::SetNextItemWidth(90.0f);
-    ImGui::SliderFloat("Light Elev", &lightElevation, 0.0f, 90.0f, "%.0f");
-
-    responsiveSameLine(105.0f);
-    if (ImGui::SmallButton("Add XYZ Basis")) {
+    wrapSameLine(135.0f);
+    ImGui::SetNextItemWidth(80.0f);
+    ImGui::SliderFloat("Light Az", &lightAzimuth, -180.0f, 180.0f, "%.0f");
+    wrapSameLine(135.0f);
+    ImGui::SetNextItemWidth(80.0f);
+    ImGui::SliderFloat("Light El", &lightElevation, 0.0f, 90.0f, "%.0f");
+    if (toolbarButton("Add XYZ Basis")) {
       addVector("X-axis", 2.0f, 0.0f, 0.0f);
       addVector("Y-axis", 0.0f, 2.0f, 0.0f);
       addVector("Z-axis", 0.0f, 0.0f, 2.0f);
     }
-    responsiveSameLine(95.0f);
-    if (ImGui::SmallButton("Clear Vectors")) {
+    if (toolbarButton("Clear Vectors")) {
       clearVectors();
     }
   }
@@ -1445,9 +1403,9 @@ void Plot3D::render(const char* title, bool* p_open) {
     quadsCache_.clear();
     quadsCache_.reserve((R - 1) * (C - 1));
 
-    // Camera view vector in world space
-    float vx = -std::sin(az) * std::cos(el);
-    float vy = -std::cos(az) * std::cos(el);
+    // Exact Camera Eye Unit Vector matching project()
+    float vx = std::cos(az) * std::cos(el);
+    float vy = std::sin(az) * std::cos(el);
     float vz = std::sin(el);
 
     // Directional light from configurable azimuth and elevation
@@ -1477,11 +1435,17 @@ void Plot3D::render(const char* title, bool* p_open) {
         float avgX = (x0 + x1 + x2 + x3) * 0.25f;
         float avgY = (y0 + y1 + y2 + y3) * 0.25f;
         float avgZ = (z0 + z1 + z2 + z3) * 0.25f;
-        float depth = avgX * std::sin(az) * std::sin(el) + avgY * std::cos(az) * std::sin(el) + avgZ * std::cos(el);
+        float tx, ty, tz;
+        transformWorldPoint(avgX, avgY, avgZ, tx, ty, tz);
+        float depth = tx * vx + ty * vy + tz * vz;
 
-        // Surface normal for lighting (taking zScale into account)
-        float dx1 = x1 - x0, dy1 = y1 - y0, dz1 = (z1 - z0) * zScale;
-        float dx2 = x3 - x0, dy2 = y3 - y0, dz2 = (z3 - z0) * zScale;
+        // Surface normal in world space (accounting for zScale & local object rotations)
+        float wx0, wy0, wz0, wx1, wy1, wz1, wx3, wy3, wz3;
+        transformWorldPoint(x0, y0, z0, wx0, wy0, wz0);
+        transformWorldPoint(x1, y1, z1, wx1, wy1, wz1);
+        transformWorldPoint(x3, y3, z3, wx3, wy3, wz3);
+        float dx1 = wx1 - wx0, dy1 = wy1 - wy0, dz1 = wz1 - wz0;
+        float dx2 = wx3 - wx0, dy2 = wy3 - wy0, dz2 = wz3 - wz0;
         float nx = dy1 * dz2 - dz1 * dy2;
         float ny = dz1 * dx2 - dx1 * dz2;
         float nz = dx1 * dy2 - dy1 * dx2;
@@ -1534,6 +1498,7 @@ void Plot3D::render(const char* title, bool* p_open) {
         drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, meshLineCol, 0.75f);
       } else if (mode == Plot3DMode::ShadedSmooth) {
         drawList->AddQuadFilled(q.p0, q.p1, q.p2, q.p3, q.color);
+        drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, q.color, 0.6f); // Seal sub-pixel hairline gaps
       } else if (mode == Plot3DMode::Wireframe) {
         drawList->AddQuad(q.p0, q.p1, q.p2, q.p3, q.color, lineWidth);
       } else if (mode == Plot3DMode::Points) {
@@ -1542,15 +1507,18 @@ void Plot3D::render(const char* title, bool* p_open) {
     }
   }
 
-  // 3. Draw 3D Trajectory Curves (plot3)
+  // 3. Draw 3D Trajectory Curves (plot3) with smooth anti-aliased polylines & endpoints
   for (const auto& curve : curves_) {
     if (curve.x.size() < 2) continue;
     ImU32 col = ImGui::ColorConvertFloat4ToU32(curve.color);
-
-    for (size_t i = 0; i + 1 < curve.x.size(); ++i) {
-      ImVec2 p0 = project((float)curve.x[i], (float)curve.y[i], (float)curve.z[i], center, scale);
-      ImVec2 p1 = project((float)curve.x[i + 1], (float)curve.y[i + 1], (float)curve.z[i + 1], center, scale);
-      drawList->AddLine(p0, p1, col, curve.thickness);
+    std::vector<ImVec2> pts;
+    pts.reserve(curve.x.size());
+    for (size_t i = 0; i < curve.x.size(); ++i) {
+      pts.push_back(project((float)curve.x[i], (float)curve.y[i], (float)curve.z[i], center, scale));
+    }
+    drawList->AddPolyline(pts.data(), static_cast<int>(pts.size()), col, ImDrawFlags_None, curve.thickness);
+    if (pts.size() <= 4) {
+      drawList->AddCircleFilled(pts.back(), curve.thickness + 1.5f, col);
     }
   }
 
@@ -1589,7 +1557,19 @@ void Plot3D::render(const char* title, bool* p_open) {
     drawColorbar(drawList, canvasPos, canvasSize, surface_.minZ, surface_.maxZ);
   }
 
-  // 7. Data Tip in 3D
+  // 6b. Draw 3D Figure Title at top center if present
+  const std::string& activeTitle = !plotTitle.empty() ? plotTitle : surface_.title;
+  if (!activeTitle.empty() && activeTitle != "3D Visualization") {
+    ImVec2 tSz = ImGui::CalcTextSize(activeTitle.c_str());
+    float tx = canvasPos.x + (canvasSize.x - tSz.x) * 0.5f;
+    float ty = canvasPos.y + 8.0f;
+    ImU32 pillBg = isDark_ ? IM_COL32(24, 27, 34, 200) : IM_COL32(255, 255, 255, 210);
+    ImU32 pillTxt = isDark_ ? IM_COL32(230, 235, 245, 255) : IM_COL32(20, 25, 35, 255);
+    drawList->AddRectFilled(ImVec2(tx - 8.0f, ty - 3.0f), ImVec2(tx + tSz.x + 8.0f, ty + tSz.y + 3.0f), pillBg, 4.0f);
+    drawList->AddText(ImVec2(tx, ty), pillTxt, activeTitle.c_str());
+  }
+
+  // 7. Data Tip in 3D (clamped inside canvas)
   if (showDataTip_) {
     tipScreenPos_ = project(tipX_, tipY_, tipZ_, center, scale);
     drawList->AddCircleFilled(tipScreenPos_, 5.0f, IM_COL32(230, 40, 40, 255));
@@ -1600,8 +1580,10 @@ void Plot3D::render(const char* title, bool* p_open) {
        << "X: " << tipX_ << "\nY: " << tipY_ << "\nZ: " << tipZ_;
     std::string tipText = ss.str();
 
-    ImVec2 boxPos(tipScreenPos_.x + 12.0f, tipScreenPos_.y - 35.0f);
-    ImVec2 boxSize(85.0f, 50.0f);
+    ImVec2 boxSize(88.0f, 52.0f);
+    float bx = std::clamp(tipScreenPos_.x + 12.0f, canvasPos.x + 4.0f, canvasPos.x + canvasSize.x - boxSize.x - 4.0f);
+    float by = std::clamp(tipScreenPos_.y - 35.0f, canvasPos.y + 4.0f, canvasPos.y + canvasSize.y - boxSize.y - 4.0f);
+    ImVec2 boxPos(bx, by);
 
     ImU32 tipBg = isDark_ ? IM_COL32(32, 34, 42, 230) : IM_COL32(255, 255, 220, 240);
     ImU32 tipBorder = isDark_ ? IM_COL32(70, 75, 90, 220) : IM_COL32(100, 100, 100, 200);

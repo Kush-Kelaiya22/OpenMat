@@ -24,6 +24,8 @@ public:
 private:
   void drawDockspace();
   void drawToolstrip();
+  void drawMatlabRibbon();
+  void drawStatusBar();
   void drawWorkspace();
   void drawCurrentFolder();
   void drawHistory();
@@ -97,6 +99,14 @@ private:
   char newFolderNameBuf_[128] = "new_folder";
   char renameTargetBuf_[256] = "";
   std::string targetItemPath_;
+
+  // Quick Equation Input State (for Ribbon & Equations Tab)
+  char eqNameBuf_[64] = "f";
+  char eqParamsBuf_[64] = "x";
+  char eqExprBuf_[256] = "sin(x) + 0.25*x.^2";
+  char eqDomainBuf_[64] = "[-5, 5]";
+  int ribbonTab_ = 0; // 0 = HOME, 1 = PLOTS, 2 = EQUATIONS
+  std::string statusText_ = "Ready";
 };
 
 } // namespace openmat::ide

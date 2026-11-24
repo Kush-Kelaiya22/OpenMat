@@ -476,3 +476,110 @@ TEST(OpenMatSession, ComprehensiveHelpAndQuerySearch) {
   EXPECT_NE(sinRes.output.find("Y = sin(X)"), std::string::npos);
 }
 
+TEST(OpenMatSession, StoredEquationsAndFplot) {
+  Session s;
+
+  size_t got2dPoints = 0;
+  size_t got3dRows = 0, got3dCols = 0;
+  s.setPlot2DCallback([&](const std::string&, const std::vector<double>& x, const std::vector<double>& y) {
+    got2dPoints = std::min(x.size(), y.size());
+  });
+  s.setPlot3DCallback([&](const std::string&, size_t r, size_t c, const std::vector<double>& z) {
+    got3dRows = r;
+    got3dCols = c;
+    EXPECT_EQ(z.size(), r * c);
+  });
+
+  // Define 1-variable anonymous equation
+  auto r1 = s.eval("f = @(x) sin(x) + 0.5*x.^2;");
+  EXPECT_TRUE(r1.ok) << r1.output;
+  EXPECT_TRUE(s.hasEquation("f"));
+
+  // Evaluate scalar & vector
+  EXPECT_TRUE(s.eval("y0 = f(0);").ok);
+  EXPECT_NEAR(s.getVariable("y0").toDouble(), 0.0, 1e-12);
+  EXPECT_TRUE(s.eval("yv = f([0, pi/2]);").ok);
+  EXPECT_EQ(s.getVariable("yv").numel(), 2u);
+  EXPECT_NEAR(s.getVariable("yv").asArray().getScalar(1), 1.0 + 0.5 * (3.14159265358979323846 * 0.5) * (3.14159265358979323846 * 0.5), 1e-9);
+
+  // fplot
+  auto rfp = s.eval("fplot(f, [-pi, pi]);");
+  EXPECT_TRUE(rfp.ok) << rfp.output;
+  EXPECT_EQ(got2dPoints, 400u);
+
+  // Define 2-variable shorthand equation and fsurf
+  auto r2 = s.eval("g(x, y) = x.^2 + y.^2;");
+  EXPECT_TRUE(r2.ok) << r2.output;
+  EXPECT_TRUE(s.hasEquation("g"));
+  EXPECT_TRUE(s.eval("z34 = g(3, 4);").ok);
+  EXPECT_NEAR(s.getVariable("z34").toDouble(), 25.0, 1e-12);
+
+  auto rfs = s.eval("fsurf(g, [-2, 2, -2, 2]);");
+  EXPECT_TRUE(rfs.ok) << rfs.output;
+  EXPECT_EQ(got3dRows, 45u);
+  EXPECT_EQ(got3dCols, 45u);
+}
+
+TEST(OpenMatSession, SaveAndLoadWorkspaceWithEquations) {
+  const std::string tmpFile = "test_ws_eq.omat";
+  std::remove(tmpFile.c_str());
+
+  {
+    Session s1;
+    EXPECT_TRUE(s1.eval("alpha = 42.125;").ok);
+    EXPECT_TRUE(s1.eval("M = [1, 2; 3, 4];").ok);
+    EXPECT_TRUE(s1.eval("label = 'OpenMat Test';").ok);
+    EXPECT_TRUE(s1.eval("f = @(x) 2*x + 1;").ok);
+    EXPECT_TRUE(s1.eval("g = @(x, y) x.^2 + y.^2;").ok);
+    auto rSave = s1.eval("save('" + tmpFile + "');");
+    EXPECT_TRUE(rSave.ok) << rSave.output;
+  }
+
+  {
+    Session s2;
+    auto rLoad = s2.eval("load('" + tmpFile + "');");
+    EXPECT_TRUE(rLoad.ok) << rLoad.output;
+
+    EXPECT_TRUE(s2.hasVariable("alpha"));
+    EXPECT_NEAR(s2.getVariable("alpha").toDouble(), 42.125, 1e-12);
+
+    EXPECT_TRUE(s2.hasVariable("M"));
+    Value M = s2.getVariable("M");
+    EXPECT_EQ(M.dims().rows(), 2u);
+    EXPECT_EQ(M.dims().cols(), 2u);
+    EXPECT_NEAR(M.asArray().get(1, 0), 3.0, 1e-12);
+
+    EXPECT_TRUE(s2.hasVariable("label"));
+    EXPECT_EQ(s2.getVariable("label").classId(), ClassID::Char);
+
+    EXPECT_TRUE(s2.hasEquation("f"));
+    EXPECT_TRUE(s2.hasEquation("g"));
+    EXPECT_TRUE(s2.eval("res = g(3, 4);").ok);
+    EXPECT_NEAR(s2.getVariable("res").toDouble(), 25.0, 1e-12);
+  }
+
+  std::remove(tmpFile.c_str());
+}
+
+TEST(OpenMatSession, PlotMetadataCommands) {
+  Session s;
+  std::vector<std::pair<std::string, std::string>> events;
+  s.setPlotMetaCallback([&](const std::string& k, const std::string& v) {
+    events.push_back({k, v});
+  });
+
+  EXPECT_TRUE(s.eval("title('Wave'); xlabel('Time (s)'); ylabel('Amp'); grid off; axis equal;").ok);
+  ASSERT_EQ(events.size(), 5u);
+  EXPECT_EQ(events[0].first, "title");
+  EXPECT_EQ(events[0].second, "Wave");
+  EXPECT_EQ(events[1].first, "xlabel");
+  EXPECT_EQ(events[1].second, "Time (s)");
+  EXPECT_EQ(events[2].first, "ylabel");
+  EXPECT_EQ(events[2].second, "Amp");
+  EXPECT_EQ(events[3].first, "grid");
+  EXPECT_EQ(events[3].second, "off");
+  EXPECT_EQ(events[4].first, "axis");
+  EXPECT_EQ(events[4].second, "equal");
+}
+
+

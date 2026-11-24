@@ -17,14 +17,23 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d
   style.FrameRounding = 3.0f;
   style.TabRounding = 3.0f;
   style.ScrollbarRounding = 3.0f;
+  style.WindowPadding = ImVec2(8.0f, 6.0f);
+  style.FramePadding = ImVec2(6.0f, 4.0f);
+  style.ItemSpacing = ImVec2(6.0f, 5.0f);
+  style.CellPadding = ImVec2(6.0f, 3.0f);
+  style.WindowBorderSize = 1.0f;
+  style.TabBorderSize = 0.0f;
   style.WindowMinSize = ImVec2(160.0f, 90.0f);
 
   if (theme == UITheme::DarkMode) {
     ImGui::StyleColorsDark();
     ImPlot::StyleColorsDark();
+    style.FrameBorderSize = 0.0f;
 
     style.Colors[ImGuiCol_WindowBg] = ImVec4(0.12f, 0.13f, 0.15f, 1.00f);
     style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.15f, 0.16f, 0.18f, 1.00f);
+    style.Colors[ImGuiCol_TitleBg] = ImVec4(0.14f, 0.15f, 0.18f, 1.00f);
+    style.Colors[ImGuiCol_TitleBgActive] = ImVec4(0.18f, 0.21f, 0.26f, 1.00f);
     style.Colors[ImGuiCol_Header] = ImVec4(0.20f, 0.24f, 0.30f, 1.00f);
     style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.26f, 0.32f, 0.40f, 1.00f);
     style.Colors[ImGuiCol_Button] = ImVec4(0.20f, 0.23f, 0.28f, 1.00f);
@@ -36,6 +45,9 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d
     style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.22f, 0.24f, 0.28f, 1.00f);
     style.Colors[ImGuiCol_Text] = ImVec4(0.86f, 0.88f, 0.90f, 1.00f);
     style.Colors[ImGuiCol_Border] = ImVec4(0.24f, 0.26f, 0.30f, 0.80f);
+    style.Colors[ImGuiCol_Separator] = ImVec4(0.25f, 0.28f, 0.33f, 0.90f);
+    style.Colors[ImGuiCol_TableHeaderBg] = ImVec4(0.18f, 0.20f, 0.24f, 1.00f);
+    style.Colors[ImGuiCol_TableRowBgAlt] = ImVec4(1.00f, 1.00f, 1.00f, 0.03f);
 
     // High Contrast Visible Grid for ImPlot
     ImPlotStyle& pstyle = ImPlot::GetStyle();
@@ -68,18 +80,26 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d
     // MATLAB Light
     ImGui::StyleColorsLight();
     ImPlot::StyleColorsLight();
+    style.FrameBorderSize = 1.0f;
 
     style.Colors[ImGuiCol_WindowBg] = ImVec4(0.94f, 0.94f, 0.95f, 1.00f);
     style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.90f, 0.90f, 0.92f, 1.00f);
+    style.Colors[ImGuiCol_TitleBg] = ImVec4(0.88f, 0.89f, 0.91f, 1.00f);
+    style.Colors[ImGuiCol_TitleBgActive] = ImVec4(0.81f, 0.87f, 0.95f, 1.00f);
     style.Colors[ImGuiCol_Header] = ImVec4(0.84f, 0.89f, 0.95f, 1.00f);
     style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.76f, 0.85f, 0.94f, 1.00f);
-    style.Colors[ImGuiCol_Button] = ImVec4(0.88f, 0.90f, 0.93f, 1.00f);
-    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.78f, 0.85f, 0.93f, 1.00f);
+    style.Colors[ImGuiCol_Button] = ImVec4(0.92f, 0.93f, 0.95f, 1.00f);
+    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.82f, 0.88f, 0.96f, 1.00f);
     style.Colors[ImGuiCol_Tab] = ImVec4(0.87f, 0.89f, 0.92f, 1.00f);
     style.Colors[ImGuiCol_TabSelected] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f); // Clean white tab
     style.Colors[ImGuiCol_TabHovered] = ImVec4(0.93f, 0.95f, 0.98f, 1.00f);
+    style.Colors[ImGuiCol_FrameBg] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
+    style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.96f, 0.98f, 1.00f, 1.00f);
     style.Colors[ImGuiCol_Text] = ImVec4(0.12f, 0.12f, 0.12f, 1.00f);
     style.Colors[ImGuiCol_Border] = ImVec4(0.78f, 0.80f, 0.84f, 0.85f);
+    style.Colors[ImGuiCol_Separator] = ImVec4(0.80f, 0.82f, 0.86f, 0.90f);
+    style.Colors[ImGuiCol_TableHeaderBg] = ImVec4(0.88f, 0.90f, 0.94f, 1.00f);
+    style.Colors[ImGuiCol_TableRowBgAlt] = ImVec4(0.00f, 0.00f, 0.00f, 0.025f);
 
     ImPlotStyle& pstyle = ImPlot::GetStyle();
     pstyle.Colors[ImPlotCol_PlotBg] = ImVec4(1.00f, 1.00f, 1.00f, 1.0f);
@@ -195,25 +215,24 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
         ImGui::Spacing();
 
         ImGui::TextUnformatted("3D Visualization Defaults:");
-        ImGui::Checkbox("3 Dynamic Backdrop Planes (XY, XZ, YZ)", &plot3d.showBackdropPlanes);
-        ImGui::SameLine(330.0f);
-        ImGui::Checkbox("Backdrop Acrylic Fill", &plot3d.showPlaneFills);
-
-        ImGui::Checkbox("Dynamic Plane Tick Numbers", &plot3d.showPlaneNumbers);
-        ImGui::SameLine(330.0f);
-        ImGui::Checkbox("3D Grid Lines Visible", &plot3d.showGrid);
-
-        ImGui::Checkbox("3D Bounding Box", &plot3d.showBox);
-        ImGui::SameLine(180.0f);
-        ImGui::Checkbox("Lighting", &plot3d.enableLighting);
-
-        ImGui::Checkbox("Show 3D Orientation Triad", &plot3d.showTriad);
-        ImGui::SameLine(220.0f);
-        ImGui::Checkbox("Show Value Colorbar", &plot3d.showColorbar);
-
-        ImGui::Checkbox("Desmos 3D Origin Axes & Ticks", &plot3d.desmosStyleAxes);
-        ImGui::SameLine(250.0f);
-        ImGui::Checkbox("Desmos Specular Gloss", &plot3d.specularGloss);
+        if (ImGui::BeginTable("Plot3DOptionsGrid", 2, ImGuiTableFlags_SizingStretchSame)) {
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn(); ImGui::Checkbox("3 Dynamic Backdrop Planes", &plot3d.showBackdropPlanes);
+          ImGui::TableNextColumn(); ImGui::Checkbox("Backdrop Acrylic Fill", &plot3d.showPlaneFills);
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn(); ImGui::Checkbox("Dynamic Plane Tick Numbers", &plot3d.showPlaneNumbers);
+          ImGui::TableNextColumn(); ImGui::Checkbox("3D Grid Lines Visible", &plot3d.showGrid);
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn(); ImGui::Checkbox("3D Bounding Box", &plot3d.showBox);
+          ImGui::TableNextColumn(); ImGui::Checkbox("Lighting", &plot3d.enableLighting);
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn(); ImGui::Checkbox("Show 3D Orientation Triad", &plot3d.showTriad);
+          ImGui::TableNextColumn(); ImGui::Checkbox("Show Value Colorbar", &plot3d.showColorbar);
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn(); ImGui::Checkbox("Desmos 3D Origin Axes", &plot3d.desmosStyleAxes);
+          ImGui::TableNextColumn(); ImGui::Checkbox("Desmos Specular Gloss", &plot3d.specularGloss);
+          ImGui::EndTable();
+        }
 
         int cmapIdx = static_cast<int>(plot3d.colormap);
         const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot", "Cool", "Plasma", "Turbo", "Desmos", "Desmos Sunset"};
