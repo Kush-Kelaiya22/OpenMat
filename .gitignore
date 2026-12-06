@@ -2,6 +2,8 @@ build/
 out/
 .vs/
 .vscode/
+.idea/
+*/.idea/
 *.user
 openmat_layout.ini
 *.ini

@@ -744,13 +744,24 @@ void App::drawMatlabRibbon() {
       }
       if (active) ImGui::PopStyleColor(2);
     }
+    bool isDark = (settings_.currentTheme() == UITheme::DarkMode);
+    const char* themeBtnLabel = isDark ? "Light Theme" : "Dark Theme";
+    float themeBtnW = calcButtonWidth(themeBtnLabel) + 6.0f;
+    if (ImGui::GetWindowContentRegionMax().x - ImGui::GetItemRectMax().x + ImGui::GetWindowPos().x > themeBtnW + 16.0f) {
+      ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - themeBtnW);
+      if (ImGui::SmallButton(themeBtnLabel)) {
+        settings_.applyTheme(isDark ? UITheme::MatlabLight : UITheme::DarkMode, &editor_, &plot2d_, &plot3d_);
+      }
+    }
     ImGui::Separator();
 
     if (ribbonTab_ == 0) {
       if (toolbarButton("New Script", true, "Create a new blank MATLAB script (Ctrl+N)")) actionNewFile();
       if (toolbarButton("Open", false, "Open script file (Ctrl+O)")) actionOpenFile();
       if (toolbarButton("Save", false, "Save modified script (Ctrl+S)")) actionSaveFile();
+      wrapSameLine(10.0f); ImGui::TextDisabled("|");
       if (toolbarButton("Run (F5)", false, "Run active editor script (F5)")) executeEditorCode();
+      wrapSameLine(10.0f); ImGui::TextDisabled("|");
       if (toolbarButton("Load Workspace", false, "Load saved variables & equations (.omat)")) {
         std::string chosen = openNativeFileDialog("Load Workspace & Equations", currentFolder_.string(),
             {{"OpenMat Data (*.omat)", "*.omat"}, {"All Files (*.*)", "*.*"}});
@@ -865,7 +876,10 @@ void App::drawStatusBar() {
   float statusBarHeight = ImGui::GetFrameHeight() + 6.0f;
   if (ImGui::BeginChild("MatlabStatusBar", ImVec2(0.0f, statusBarHeight), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar)) {
     ImGui::AlignTextToFramePadding();
-    std::string leftText = statusText_ + "  |  " + currentFolder_.string();
+    std::string leftText = "[*] " + statusText_ + "  |  " + currentFolder_.string();
+    if (editor_.hasFileOpen()) {
+      leftText += "  |  " + std::filesystem::path(editor_.getFilePath()).filename().string();
+    }
 
     auto dev = backend::getDeviceInfo();
     std::string hwText;

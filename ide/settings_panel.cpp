@@ -17,10 +17,14 @@ SettingsPanel::SettingsPanel() {
 void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d, Plot3D* plot3d) {
   currentTheme_ = theme;
   ImGuiStyle& style = ImGui::GetStyle();
-  style.WindowRounding = 3.0f;
+  style.WindowRounding = 4.0f;
   style.FrameRounding = 3.0f;
+  style.PopupRounding = 4.0f;
+  style.GrabRounding = 3.0f;
   style.TabRounding = 3.0f;
   style.ScrollbarRounding = 3.0f;
+  style.ScrollbarSize = 12.0f;
+  style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
   style.WindowPadding = ImVec2(8.0f, 6.0f);
   style.FramePadding = ImVec2(6.0f, 4.0f);
   style.ItemSpacing = ImVec2(6.0f, 5.0f);
@@ -52,6 +56,16 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d
     style.Colors[ImGuiCol_Separator] = ImVec4(0.25f, 0.28f, 0.33f, 0.90f);
     style.Colors[ImGuiCol_TableHeaderBg] = ImVec4(0.18f, 0.20f, 0.24f, 1.00f);
     style.Colors[ImGuiCol_TableRowBgAlt] = ImVec4(1.00f, 1.00f, 1.00f, 0.03f);
+    style.Colors[ImGuiCol_PopupBg] = ImVec4(0.14f, 0.16f, 0.19f, 0.98f);
+    style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.00f, 0.45f, 0.74f, 0.90f);
+    style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(0.15f, 0.58f, 0.88f, 1.00f);
+    style.Colors[ImGuiCol_CheckMark] = ImVec4(0.22f, 0.68f, 0.96f, 1.00f);
+    style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0.10f, 0.11f, 0.13f, 0.80f);
+    style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.28f, 0.31f, 0.36f, 0.90f);
+    style.Colors[ImGuiCol_ResizeGrip] = ImVec4(0.30f, 0.34f, 0.40f, 0.40f);
+    style.Colors[ImGuiCol_DockingPreview] = ImVec4(0.00f, 0.45f, 0.74f, 0.55f);
+    style.Colors[ImGuiCol_TabDimmed] = ImVec4(0.13f, 0.14f, 0.17f, 1.00f);
+    style.Colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.17f, 0.23f, 0.31f, 1.00f);
 
     // High Contrast Visible Grid for ImPlot
     ImPlotStyle& pstyle = ImPlot::GetStyle();
@@ -104,6 +118,16 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d
     style.Colors[ImGuiCol_Separator] = ImVec4(0.80f, 0.82f, 0.86f, 0.90f);
     style.Colors[ImGuiCol_TableHeaderBg] = ImVec4(0.88f, 0.90f, 0.94f, 1.00f);
     style.Colors[ImGuiCol_TableRowBgAlt] = ImVec4(0.00f, 0.00f, 0.00f, 0.025f);
+    style.Colors[ImGuiCol_PopupBg] = ImVec4(0.99f, 0.99f, 1.00f, 0.98f);
+    style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.00f, 0.45f, 0.74f, 0.85f);
+    style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(0.00f, 0.38f, 0.64f, 1.00f);
+    style.Colors[ImGuiCol_CheckMark] = ImVec4(0.00f, 0.45f, 0.74f, 1.00f);
+    style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0.91f, 0.92f, 0.94f, 0.90f);
+    style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.72f, 0.75f, 0.80f, 0.90f);
+    style.Colors[ImGuiCol_ResizeGrip] = ImVec4(0.65f, 0.70f, 0.78f, 0.45f);
+    style.Colors[ImGuiCol_DockingPreview] = ImVec4(0.00f, 0.45f, 0.74f, 0.35f);
+    style.Colors[ImGuiCol_TabDimmed] = ImVec4(0.85f, 0.87f, 0.90f, 1.00f);
+    style.Colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.93f, 0.95f, 0.98f, 1.00f);
 
     ImPlotStyle& pstyle = ImPlot::GetStyle();
     pstyle.Colors[ImPlotCol_PlotBg] = ImVec4(1.00f, 1.00f, 1.00f, 1.0f);
