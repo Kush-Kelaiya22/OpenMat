@@ -1159,10 +1159,10 @@ void Plot3D::render(const char* title, bool* p_open) {
 
   char azElBuf[48];
   std::snprintf(azElBuf, sizeof(azElBuf), "Az:%.0f El:%.0f %.1fx", azimuth, elevation, zoom);
-  float azW = ImGui::CalcTextSize(azElBuf).x + 6.0f;
-  if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + azW <=
-      ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) {
-    ImGui::SameLine();
+  float azW = ImGui::CalcTextSize(azElBuf).x + 8.0f;
+  float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+  if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + azW <= rightEdge) {
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - azW + 4.0f);
     ImGui::TextDisabled("%s", azElBuf);
   }
 

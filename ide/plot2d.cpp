@@ -308,7 +308,7 @@ void Plot2D::render(const char* title, bool* p_open) {
     return;
   }
 
-  // Sleek 1-Row MATLAB Figure Toolbar with non-overlapping responsive wrapping
+  // Sleek 1-Row MATLAB Figure Chrome with popovers (90%+ canvas)
   if (toolbarButton("Reset", true, "Reset view to fit data (Double-Click)")) {
     resetView();
   }
@@ -318,14 +318,44 @@ void Plot2D::render(const char* title, bool* p_open) {
     holdState = !holdState;
   }
 
-  wrapSameLine(calcButtonWidth("Grid") + 24.0f);
-  ImGui::Checkbox("Grid", &showGrid);
+  if (toolbarButton("Options...", false, "Grid, aspect ratio, legend, and overlays")) {
+    ImGui::OpenPopup("Plot2DOptionsPopup");
+  }
+  if (ImGui::BeginPopup("Plot2DOptionsPopup")) {
+    ImGui::MenuItem("Grid", nullptr, &showGrid);
+    ImGui::MenuItem("Minor Grid", nullptr, &showMinorGrid);
+    ImGui::MenuItem("Equal Aspect", nullptr, &equalAspect);
+    ImGui::MenuItem("Show Legend", nullptr, &showLegend);
+    ImGui::MenuItem("Origin Axes (X=0, Y=0)", nullptr, &showOriginAxes);
+    ImGui::MenuItem("Intersections", nullptr, &showIntersections);
+    ImGui::Separator();
+    if (ImGui::MenuItem("Clear Data Tips")) activeTips_.clear();
+    ImGui::EndPopup();
+  }
 
-  wrapSameLine(calcButtonWidth("Equal") + 24.0f);
-  ImGui::Checkbox("Equal", &equalAspect);
+  if (!seriesList_.empty()) {
+    if (toolbarButton("Format...", false, "Customize line colors, thickness, markers")) {
+      ImGui::OpenPopup("Plot2DFormatPopup");
+    }
+    if (ImGui::BeginPopup("Plot2DFormatPopup")) {
+      std::vector<const char*> names;
+      names.reserve(seriesList_.size());
+      for (const auto& s : seriesList_) names.push_back(s.name.c_str());
 
-  if (toolbarButton(showFormatPanel ? "Hide Format" : "Format", false, "Customize line colors, thickness, markers")) {
-    showFormatPanel = !showFormatPanel;
+      ImGui::SetNextItemWidth(150.0f);
+      ImGui::Combo("Series", &selectedSeriesIdx_, names.data(), static_cast<int>(names.size()));
+
+      if (selectedSeriesIdx_ >= 0 && selectedSeriesIdx_ < static_cast<int>(seriesList_.size())) {
+        auto& curSeries = seriesList_[selectedSeriesIdx_];
+        ImGui::ColorEdit3("Color", (float*)&curSeries.color, ImGuiColorEditFlags_NoInputs);
+        ImGui::SetNextItemWidth(120.0f);
+        ImGui::SliderFloat("Width", &curSeries.thickness, 1.0f, 8.0f, "%.1f");
+        ImGui::SetNextItemWidth(120.0f);
+        const char* markers[] = {"None", "Circle", "Diamond", "Square"};
+        ImGui::Combo("Marker", &curSeries.marker, markers, 4);
+      }
+      ImGui::EndPopup();
+    }
   }
 
   if (recorder_.isRecording()) {
@@ -344,12 +374,6 @@ void Plot2D::render(const char* title, bool* p_open) {
       if (ImGui::MenuItem("Save Image (plot2d.png)")) saveImage("plot2d.png");
       if (ImGui::MenuItem("Record Live Video (plot2d_live.mp4)")) startVideoRecording("plot2d_live.mp4", 30);
       if (ImGui::MenuItem("Sweep Animation (plot2d_sweep.mp4)")) startSweepAnimation("plot2d_sweep.mp4", 120, 30);
-      ImGui::Separator();
-      ImGui::MenuItem("Minor Grid", nullptr, &showMinorGrid);
-      ImGui::MenuItem("Show Legend", nullptr, &showLegend);
-      ImGui::MenuItem("Origin Axes (X=0, Y=0)", nullptr, &showOriginAxes);
-      ImGui::MenuItem("Intersections", nullptr, &showIntersections);
-      if (ImGui::MenuItem("Clear Data Tips")) activeTips_.clear();
       ImGui::EndPopup();
     }
   }
@@ -357,30 +381,6 @@ void Plot2D::render(const char* title, bool* p_open) {
   if (toolbarButton(isUndocked_ ? "Dock" : "Undock", false, "Separate into independent window or dock back")) {
     if (isUndocked_) dockToMain();
     else separateToWindow();
-  }
-
-  // Optional Line Formatting & Customization Panel
-  if (showFormatPanel && !seriesList_.empty()) {
-    ImGui::Separator();
-    std::vector<const char*> names;
-    for (const auto& s : seriesList_) names.push_back(s.name.c_str());
-
-    ImGui::SetNextItemWidth(115.0f);
-    ImGui::Combo("Series", &selectedSeriesIdx_, names.data(), static_cast<int>(names.size()));
-
-    if (selectedSeriesIdx_ >= 0 && selectedSeriesIdx_ < static_cast<int>(seriesList_.size())) {
-      auto& curSeries = seriesList_[selectedSeriesIdx_];
-      wrapSameLine(110.0f);
-      ImGui::SetNextItemWidth(90.0f);
-      ImGui::ColorEdit3("Color", (float*)&curSeries.color, ImGuiColorEditFlags_NoInputs);
-      wrapSameLine(140.0f);
-      ImGui::SetNextItemWidth(75.0f);
-      ImGui::SliderFloat("Width", &curSeries.thickness, 1.0f, 8.0f, "%.1f");
-      wrapSameLine(145.0f);
-      ImGui::SetNextItemWidth(85.0f);
-      const char* markers[] = {"None", "Circle", "Diamond", "Square"};
-      ImGui::Combo("Marker", &curSeries.marker, markers, 4);
-    }
   }
 
   ImGui::Separator();

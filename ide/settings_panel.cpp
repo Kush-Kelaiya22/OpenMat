@@ -1,4 +1,5 @@
 #include "settings_panel.hpp"
+#include "ui_theme.hpp"
 #include "imgui.h"
 #include "implot.h"
 #include "openmat/backend.hpp"
@@ -10,6 +11,65 @@
 
 namespace openmat::ide {
 
+namespace {
+
+void applyOpenMatTokens(ImGuiStyle& style, ImPlotStyle& pstyle, const OpenMatTheme& t) {
+  style.WindowRounding = t.windowRounding;
+  style.FrameRounding = t.frameRounding;
+  style.PopupRounding = t.popupRounding;
+  style.GrabRounding = t.grabRounding;
+  style.TabRounding = t.tabRounding;
+  style.ScrollbarRounding = t.scrollbarRounding;
+  style.ScrollbarSize = t.scrollbarSize;
+  style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
+  style.WindowPadding = t.windowPadding;
+  style.FramePadding = t.framePadding;
+  style.ItemSpacing = t.itemSpacing;
+  style.CellPadding = t.cellPadding;
+  style.WindowBorderSize = t.windowBorderSize;
+  style.FrameBorderSize = t.frameBorderSize;
+  style.TabBorderSize = t.tabBorderSize;
+  style.WindowMinSize = t.windowMinSize;
+
+  style.Colors[ImGuiCol_WindowBg] = t.windowBg;
+  style.Colors[ImGuiCol_MenuBarBg] = t.menuBarBg;
+  style.Colors[ImGuiCol_TitleBg] = t.titleBg;
+  style.Colors[ImGuiCol_TitleBgActive] = t.titleBgActive;
+  style.Colors[ImGuiCol_Header] = t.header;
+  style.Colors[ImGuiCol_HeaderHovered] = t.headerHovered;
+  style.Colors[ImGuiCol_Button] = t.button;
+  style.Colors[ImGuiCol_ButtonHovered] = t.buttonHovered;
+  style.Colors[ImGuiCol_Tab] = t.tab;
+  style.Colors[ImGuiCol_TabSelected] = t.tabSelected;
+  style.Colors[ImGuiCol_TabHovered] = t.tabHovered;
+  style.Colors[ImGuiCol_FrameBg] = t.frameBg;
+  style.Colors[ImGuiCol_FrameBgHovered] = t.frameBgHovered;
+  style.Colors[ImGuiCol_Text] = t.textPrimary;
+  style.Colors[ImGuiCol_Border] = t.border;
+  style.Colors[ImGuiCol_Separator] = t.separator;
+  style.Colors[ImGuiCol_TableHeaderBg] = t.tableHeaderBg;
+  style.Colors[ImGuiCol_TableRowBgAlt] = t.tableRowBgAlt;
+  style.Colors[ImGuiCol_PopupBg] = t.popupBg;
+  style.Colors[ImGuiCol_SliderGrab] = t.sliderGrab;
+  style.Colors[ImGuiCol_SliderGrabActive] = t.sliderGrabActive;
+  style.Colors[ImGuiCol_CheckMark] = t.checkMark;
+  style.Colors[ImGuiCol_ScrollbarBg] = t.scrollbarBg;
+  style.Colors[ImGuiCol_ScrollbarGrab] = t.scrollbarGrab;
+  style.Colors[ImGuiCol_ResizeGrip] = t.resizeGrip;
+  style.Colors[ImGuiCol_DockingPreview] = t.dockingPreview;
+  style.Colors[ImGuiCol_TabDimmed] = t.tabDimmed;
+  style.Colors[ImGuiCol_TabDimmedSelected] = t.tabDimmedSelected;
+
+  pstyle.Colors[ImPlotCol_PlotBg] = t.plotBg;
+  pstyle.Colors[ImPlotCol_PlotBorder] = t.plotBorder;
+  pstyle.Colors[ImPlotCol_AxisGrid] = t.plotAxisGrid;
+  pstyle.MinorAlpha = t.plotMinorAlpha;
+  pstyle.MajorGridSize = t.plotMajorGridSize;
+  pstyle.Colors[ImPlotCol_AxisText] = t.plotAxisText;
+}
+
+} // namespace
+
 SettingsPanel::SettingsPanel() {
   applyTheme(UITheme::DarkMode, nullptr, nullptr, nullptr);
 }
@@ -17,64 +77,12 @@ SettingsPanel::SettingsPanel() {
 void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d, Plot3D* plot3d) {
   currentTheme_ = theme;
   ImGuiStyle& style = ImGui::GetStyle();
-  style.WindowRounding = 4.0f;
-  style.FrameRounding = 3.0f;
-  style.PopupRounding = 4.0f;
-  style.GrabRounding = 3.0f;
-  style.TabRounding = 3.0f;
-  style.ScrollbarRounding = 3.0f;
-  style.ScrollbarSize = 12.0f;
-  style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
-  style.WindowPadding = ImVec2(8.0f, 6.0f);
-  style.FramePadding = ImVec2(6.0f, 4.0f);
-  style.ItemSpacing = ImVec2(6.0f, 5.0f);
-  style.CellPadding = ImVec2(6.0f, 3.0f);
-  style.WindowBorderSize = 1.0f;
-  style.TabBorderSize = 0.0f;
-  style.WindowMinSize = ImVec2(160.0f, 90.0f);
+  ImPlotStyle& pstyle = ImPlot::GetStyle();
 
   if (theme == UITheme::DarkMode) {
     ImGui::StyleColorsDark();
     ImPlot::StyleColorsDark();
-    style.FrameBorderSize = 0.0f;
-
-    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.12f, 0.13f, 0.15f, 1.00f);
-    style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.15f, 0.16f, 0.18f, 1.00f);
-    style.Colors[ImGuiCol_TitleBg] = ImVec4(0.14f, 0.15f, 0.18f, 1.00f);
-    style.Colors[ImGuiCol_TitleBgActive] = ImVec4(0.18f, 0.21f, 0.26f, 1.00f);
-    style.Colors[ImGuiCol_Header] = ImVec4(0.20f, 0.24f, 0.30f, 1.00f);
-    style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.26f, 0.32f, 0.40f, 1.00f);
-    style.Colors[ImGuiCol_Button] = ImVec4(0.20f, 0.23f, 0.28f, 1.00f);
-    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.28f, 0.34f, 0.42f, 1.00f);
-    style.Colors[ImGuiCol_Tab] = ImVec4(0.15f, 0.17f, 0.20f, 1.00f);
-    style.Colors[ImGuiCol_TabSelected] = ImVec4(0.00f, 0.45f, 0.74f, 1.00f); // MATLAB Active Blue (#0072BD)
-    style.Colors[ImGuiCol_TabHovered] = ImVec4(0.28f, 0.34f, 0.42f, 1.00f);
-    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.18f, 0.21f, 1.00f);
-    style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.22f, 0.24f, 0.28f, 1.00f);
-    style.Colors[ImGuiCol_Text] = ImVec4(0.86f, 0.88f, 0.90f, 1.00f);
-    style.Colors[ImGuiCol_Border] = ImVec4(0.24f, 0.26f, 0.30f, 0.80f);
-    style.Colors[ImGuiCol_Separator] = ImVec4(0.25f, 0.28f, 0.33f, 0.90f);
-    style.Colors[ImGuiCol_TableHeaderBg] = ImVec4(0.18f, 0.20f, 0.24f, 1.00f);
-    style.Colors[ImGuiCol_TableRowBgAlt] = ImVec4(1.00f, 1.00f, 1.00f, 0.03f);
-    style.Colors[ImGuiCol_PopupBg] = ImVec4(0.14f, 0.16f, 0.19f, 0.98f);
-    style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.00f, 0.45f, 0.74f, 0.90f);
-    style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(0.15f, 0.58f, 0.88f, 1.00f);
-    style.Colors[ImGuiCol_CheckMark] = ImVec4(0.22f, 0.68f, 0.96f, 1.00f);
-    style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0.10f, 0.11f, 0.13f, 0.80f);
-    style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.28f, 0.31f, 0.36f, 0.90f);
-    style.Colors[ImGuiCol_ResizeGrip] = ImVec4(0.30f, 0.34f, 0.40f, 0.40f);
-    style.Colors[ImGuiCol_DockingPreview] = ImVec4(0.00f, 0.45f, 0.74f, 0.55f);
-    style.Colors[ImGuiCol_TabDimmed] = ImVec4(0.13f, 0.14f, 0.17f, 1.00f);
-    style.Colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.17f, 0.23f, 0.31f, 1.00f);
-
-    // High Contrast Visible Grid for ImPlot
-    ImPlotStyle& pstyle = ImPlot::GetStyle();
-    pstyle.Colors[ImPlotCol_PlotBg] = ImVec4(0.09f, 0.10f, 0.12f, 1.0f);
-    pstyle.Colors[ImPlotCol_PlotBorder] = ImVec4(0.35f, 0.38f, 0.44f, 0.85f);
-    pstyle.Colors[ImPlotCol_AxisGrid] = ImVec4(0.85f, 0.88f, 0.92f, 0.28f);    // Crisp visible grid
-    pstyle.MinorAlpha = 0.35f;
-    pstyle.MajorGridSize = ImVec2(1.2f, 1.2f);
-    pstyle.Colors[ImPlotCol_AxisText] = ImVec4(0.84f, 0.86f, 0.90f, 1.0f);
+    applyOpenMatTokens(style, pstyle, obsidianProTheme());
 
     if (editor) editor->setDarkMode(true);
     if (plot2d) plot2d->setDarkMode(true);
@@ -82,59 +90,19 @@ void SettingsPanel::applyTheme(UITheme theme, CodeEditor* editor, Plot2D* plot2d
   } else if (theme == UITheme::Slate) {
     ImGui::StyleColorsClassic();
     ImPlot::StyleColorsClassic();
+    applyOpenMatTokens(style, pstyle, obsidianProTheme());
 
     style.Colors[ImGuiCol_WindowBg] = ImVec4(0.18f, 0.20f, 0.22f, 1.00f);
     style.Colors[ImGuiCol_Header] = ImVec4(0.25f, 0.35f, 0.45f, 1.00f);
     style.Colors[ImGuiCol_Button] = ImVec4(0.25f, 0.32f, 0.38f, 1.00f);
 
-    ImPlotStyle& pstyle = ImPlot::GetStyle();
-    pstyle.Colors[ImPlotCol_AxisGrid] = ImVec4(0.85f, 0.88f, 0.95f, 0.30f);
-    pstyle.MinorAlpha = 0.35f;
-
     if (editor) editor->setDarkMode(true);
     if (plot2d) plot2d->setDarkMode(true);
     if (plot3d) plot3d->setDarkMode(true);
   } else {
-    // MATLAB Light
     ImGui::StyleColorsLight();
     ImPlot::StyleColorsLight();
-    style.FrameBorderSize = 1.0f;
-
-    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.94f, 0.94f, 0.95f, 1.00f);
-    style.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.90f, 0.90f, 0.92f, 1.00f);
-    style.Colors[ImGuiCol_TitleBg] = ImVec4(0.88f, 0.89f, 0.91f, 1.00f);
-    style.Colors[ImGuiCol_TitleBgActive] = ImVec4(0.81f, 0.87f, 0.95f, 1.00f);
-    style.Colors[ImGuiCol_Header] = ImVec4(0.84f, 0.89f, 0.95f, 1.00f);
-    style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.76f, 0.85f, 0.94f, 1.00f);
-    style.Colors[ImGuiCol_Button] = ImVec4(0.92f, 0.93f, 0.95f, 1.00f);
-    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.82f, 0.88f, 0.96f, 1.00f);
-    style.Colors[ImGuiCol_Tab] = ImVec4(0.87f, 0.89f, 0.92f, 1.00f);
-    style.Colors[ImGuiCol_TabSelected] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f); // Clean white tab
-    style.Colors[ImGuiCol_TabHovered] = ImVec4(0.93f, 0.95f, 0.98f, 1.00f);
-    style.Colors[ImGuiCol_FrameBg] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
-    style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.96f, 0.98f, 1.00f, 1.00f);
-    style.Colors[ImGuiCol_Text] = ImVec4(0.12f, 0.12f, 0.12f, 1.00f);
-    style.Colors[ImGuiCol_Border] = ImVec4(0.78f, 0.80f, 0.84f, 0.85f);
-    style.Colors[ImGuiCol_Separator] = ImVec4(0.80f, 0.82f, 0.86f, 0.90f);
-    style.Colors[ImGuiCol_TableHeaderBg] = ImVec4(0.88f, 0.90f, 0.94f, 1.00f);
-    style.Colors[ImGuiCol_TableRowBgAlt] = ImVec4(0.00f, 0.00f, 0.00f, 0.025f);
-    style.Colors[ImGuiCol_PopupBg] = ImVec4(0.99f, 0.99f, 1.00f, 0.98f);
-    style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.00f, 0.45f, 0.74f, 0.85f);
-    style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(0.00f, 0.38f, 0.64f, 1.00f);
-    style.Colors[ImGuiCol_CheckMark] = ImVec4(0.00f, 0.45f, 0.74f, 1.00f);
-    style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0.91f, 0.92f, 0.94f, 0.90f);
-    style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.72f, 0.75f, 0.80f, 0.90f);
-    style.Colors[ImGuiCol_ResizeGrip] = ImVec4(0.65f, 0.70f, 0.78f, 0.45f);
-    style.Colors[ImGuiCol_DockingPreview] = ImVec4(0.00f, 0.45f, 0.74f, 0.35f);
-    style.Colors[ImGuiCol_TabDimmed] = ImVec4(0.85f, 0.87f, 0.90f, 1.00f);
-    style.Colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.93f, 0.95f, 0.98f, 1.00f);
-
-    ImPlotStyle& pstyle = ImPlot::GetStyle();
-    pstyle.Colors[ImPlotCol_PlotBg] = ImVec4(1.00f, 1.00f, 1.00f, 1.0f);
-    pstyle.Colors[ImPlotCol_PlotBorder] = ImVec4(0.60f, 0.62f, 0.68f, 0.9f);
-    pstyle.Colors[ImPlotCol_AxisGrid] = ImVec4(0.20f, 0.22f, 0.28f, 0.28f); // Visible dark grid
-    pstyle.MinorAlpha = 0.35f;
-    pstyle.Colors[ImPlotCol_AxisText] = ImVec4(0.12f, 0.12f, 0.12f, 1.0f);
+    applyOpenMatTokens(style, pstyle, studioLightTheme());
 
     if (editor) editor->setDarkMode(false);
     if (plot2d) plot2d->setDarkMode(false);

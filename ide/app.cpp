@@ -731,8 +731,8 @@ void App::drawMatlabRibbon() {
   ImGuiChildFlags childFlags = ImGuiChildFlags_Borders;
   if (ImGui::BeginChild("MatlabToolstripRibbon", ImVec2(0.0f, ribbonHeight), childFlags, ImGuiWindowFlags_NoScrollbar)) {
     // Compact MATLAB-style ribbon tabs
-    const char* tabLabels[] = {"HOME", "PLOTS", "EQUATIONS"};
-    for (int i = 0; i < 3; ++i) {
+    const char* tabLabels[] = {"HOME", "PLOTS", "EQUATIONS", "VIEW"};
+    for (int i = 0; i < 4; ++i) {
       if (i > 0) ImGui::SameLine();
       bool active = (ribbonTab_ == i);
       if (active) {
@@ -786,11 +786,13 @@ void App::drawMatlabRibbon() {
         terminal_.printOutput("Workspace cleared.\n");
         statusText_ = "Workspace cleared";
       }
+      wrapSameLine(10.0f); ImGui::TextDisabled("|");
       if (toolbarButton("Preferences", false, "Open Preferences & Settings (Ctrl+,)")) showSettings_ = true;
       if (toolbarButton("Functions (doc)", false, "Open MATLAB Function Browser & Regex Help")) showFunctionBrowser_ = true;
     } else if (ribbonTab_ == 1) {
       if (toolbarButton(figure2dOpen_ ? "Hide 2D Plot" : "Show 2D Plot", true)) figure2dOpen_ = !figure2dOpen_;
       if (toolbarButton(figure3dOpen_ ? "Hide 3D View" : "Show 3D View")) figure3dOpen_ = !figure3dOpen_;
+      wrapSameLine(10.0f); ImGui::TextDisabled("|");
       bool hold = session_.isHoldOn();
       if (toolbarButton(hold ? "Hold: ON" : "Hold: OFF")) {
         session_.setHoldOn(!hold);
@@ -805,6 +807,7 @@ void App::drawMatlabRibbon() {
         plot2d_.clear();
         plot3d_.clearAll();
       }
+      wrapSameLine(10.0f); ImGui::TextDisabled("|");
       if (toolbarButton("Separate 2D", false, "Pop Figure 1 into independent window")) {
         figure2dOpen_ = true;
         plot2d_.separateToWindow();
@@ -817,7 +820,7 @@ void App::drawMatlabRibbon() {
         plot2d_.dockToMain();
         plot3d_.dockToMain();
       }
-    } else {
+    } else if (ribbonTab_ == 2) {
       ImGui::SetNextItemWidth(55.0f);
       ImGui::InputText("##RibEqName", eqNameBuf_, sizeof(eqNameBuf_));
       ImGui::SameLine();
@@ -864,6 +867,28 @@ void App::drawMatlabRibbon() {
           std::string summary;
           if (session_.loadWorkspace(chosen, &summary)) terminal_.printOutput(summary);
         }
+      }
+    } else {
+      if (toolbarButton(figure2dOpen_ ? "2D Plot: ON" : "2D Plot: OFF", true, "Toggle Figure 1 (2D Plot) visibility")) {
+        figure2dOpen_ = !figure2dOpen_;
+      }
+      if (toolbarButton(figure3dOpen_ ? "3D View: ON" : "3D View: OFF", false, "Toggle Figure 2 (3D View) visibility")) {
+        figure3dOpen_ = !figure3dOpen_;
+      }
+      wrapSameLine(10.0f); ImGui::TextDisabled("|");
+      if (toolbarButton("Dock All Figures", false, "Dock all separated plot windows back into main workspace")) {
+        plot2d_.dockToMain();
+        plot3d_.dockToMain();
+      }
+      if (toolbarButton("Reset Layout", false, "Restore default MATLAB dock layout")) {
+        firstLayout_ = true;
+      }
+      wrapSameLine(10.0f); ImGui::TextDisabled("|");
+      if (toolbarButton("Functions (doc)", false, "Open MATLAB Function Browser & Regex Help")) {
+        showFunctionBrowser_ = true;
+      }
+      if (toolbarButton("Preferences", false, "Open Preferences & Settings (Ctrl+,)")) {
+        showSettings_ = true;
       }
     }
   }

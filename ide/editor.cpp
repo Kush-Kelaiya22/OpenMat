@@ -263,7 +263,7 @@ void CodeEditor::render(const char* title, bool* p_open) {
 
   ImGui::Begin(windowTitle.c_str(), p_open);
 
-  // Status and quick action toolbar with non-overlapping responsive wrapping
+  // Compact non-overlapping toolbar
   if (hasFileOpen_) {
     if (toolbarButton("Run (F5)", true)) {
       requestRun = true;
@@ -311,14 +311,19 @@ void CodeEditor::render(const char* title, bool* p_open) {
     if (toolbarButton("Breakpoint (F12)")) {
       toggleBreakpointAtCursor();
     }
+  }
 
+  // Clean breadcrumb & status strip when a file is open
+  if (hasFileOpen_) {
+    ImGui::Separator();
+    ImGui::TextDisabled("%s%s", filePath_.c_str(), isModified_ ? " *" : "");
     char statusBuf[64];
-    std::snprintf(statusBuf, sizeof(statusBuf), "| Ln %d, Col %d | %d lines",
+    std::snprintf(statusBuf, sizeof(statusBuf), "Ln %d, Col %d  |  %d lines",
                   getCursorLine(), getCursorColumn(), editor_.GetTotalLines());
-    float statusW = ImGui::CalcTextSize(statusBuf).x + 6.0f;
-    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + statusW <=
-        ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) {
-      ImGui::SameLine();
+    float statusW = ImGui::CalcTextSize(statusBuf).x + 8.0f;
+    float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + statusW <= rightEdge) {
+      ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - statusW + 4.0f);
       ImGui::TextDisabled("%s", statusBuf);
     }
   }
@@ -333,33 +338,43 @@ void CodeEditor::render(const char* title, bool* p_open) {
     // Render real-time syntax-highlighted editor taking full remaining available space
     editor_.Render("CodeEditorArea", avail);
   } else {
-    // Clean, professional MATLAB-like empty state (no unsaved file open by default)
-    float blockHeight = 110.0f;
-    float startY = ImGui::GetCursorPosY() + std::max((avail.y - blockHeight) * 0.35f, 20.0f);
-    ImGui::SetCursorPosY(startY);
+    // Refined empty-state welcome card
+    const float cardW = std::min(avail.x - 32.0f, 460.0f);
+    const float cardH = 148.0f;
+    if (cardW > 120.0f && avail.y > cardH + 20.0f) {
+      ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (avail.x - cardW) * 0.5f);
+      ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (avail.y - cardH) * 0.38f);
+      ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.0f, 18.0f));
+      if (ImGui::BeginChild("EditorWelcomeCard", ImVec2(cardW, cardH), true,
+                            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        const char* titleTxt = "OpenMat Editor";
+        float tw = ImGui::CalcTextSize(titleTxt).x;
+        ImGui::SetCursorPosX((cardW - tw) * 0.5f);
+        ImGui::TextUnformatted(titleTxt);
 
-    const char* line1 = "No file currently open.";
-    float w1 = ImGui::CalcTextSize(line1).x;
-    ImGui::SetCursorPosX((avail.x - w1) * 0.5f);
-    ImGui::TextDisabled("%s", line1);
+        ImGui::Spacing();
+        const char* subTxt = "Select a .m script in Current Folder or start a new file.";
+        float sw = ImGui::CalcTextSize(subTxt).x;
+        ImGui::SetCursorPosX(std::max((cardW - sw) * 0.5f, 12.0f));
+        ImGui::TextDisabled("%s", subTxt);
 
-    const char* line2 = "Click a script (.m) in Current Folder, or create a new file to begin editing.";
-    float w2 = ImGui::CalcTextSize(line2).x;
-    ImGui::SetCursorPosX((avail.x - w2) * 0.5f);
-    ImGui::TextDisabled("%s", line2);
+        ImGui::Spacing();
+        ImGui::Spacing();
 
-    ImGui::Spacing();
-    ImGui::Spacing();
-
-    float btnW = 120.0f;
-    float totalBtnW = btnW * 2 + ImGui::GetStyle().ItemSpacing.x;
-    ImGui::SetCursorPosX((avail.x - totalBtnW) * 0.5f);
-    if (ImGui::Button("New Script", ImVec2(btnW, 0))) {
-      requestNew = true;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Open File...", ImVec2(btnW, 0))) {
-      requestOpen = true;
+        const float btnW = 124.0f;
+        const float totalBtnW = btnW * 2.0f + ImGui::GetStyle().ItemSpacing.x;
+        ImGui::SetCursorPosX((cardW - totalBtnW) * 0.5f);
+        if (ImGui::Button("New Script", ImVec2(btnW, 0))) {
+          requestNew = true;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Open File...", ImVec2(btnW, 0))) {
+          requestOpen = true;
+        }
+      }
+      ImGui::EndChild();
+      ImGui::PopStyleVar(2);
     }
   }
 
