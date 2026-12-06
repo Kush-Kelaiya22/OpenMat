@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenMat — Open-Source GPU-Accelerated MATLAB Alternative</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <span class="badge">GPL-3.0 Free &amp; Open Source</span>
+      <h1>OpenMat <small>v0.2.1</small></h1>
+      <p class="subtitle">
+        A lightweight, high-performance, GPU-accelerated MATLAB alternative built in C++20 with Eigen 3.4, Dear ImGui, ImPlot, OpenCL/CUDA, and FFmpeg.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="https://github.com/Kush-Kelaiya22/OpenMat/releases/latest">Download Latest Release</a>
+        <a class="btn secondary" href="https://github.com/Kush-Kelaiya22/OpenMat">View on GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="grid">
+      <div class="card">
+        <h3>MATLAB-Style Desktop IDE</h3>
+        <p>Dockable Editor with MATLAB syntax highlighting, Command Window (<code>fx &gt;&gt;</code>), Workspace &amp; Equations browser, Current Folder navigator, and Function Browser (<code>doc</code>) with regex search.</p>
+      </div>
+      <div class="card">
+        <h3>Interactive 2D &amp; 3D Plots</h3>
+        <p>Supports <code>plot</code>, <code>fplot</code>, <code>plot3</code>, <code>surf</code>, <code>mesh</code>, <code>fsurf</code>, <code>hold on/off</code>, cursor-anchored zoom, 3D dynamic backdrop planes, and FFmpeg MP4/PNG export.</p>
+      </div>
+      <div class="card">
+        <h3>Equations &amp; Persistence</h3>
+        <p>Define <code>f = @(x) sin(x)</code> or <code>g(x, y) = x.^2 + y.^2</code>, plot directly, and save/load full workspaces and equations to <code>.omat</code> files.</p>
+      </div>
+      <div class="card">
+        <h3>OpenCL / CUDA &amp; SIMD</h3>
+        <p>Dynamic runtime binding for OpenCL and NVIDIA CUDA GPUs with multi-threaded CPU and Eigen 3.4 SIMD fallback—no proprietary runtime required.</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Quick Start</h2>
+      <pre><code>% 1. Define and plot an equation
+f = @(x) sin(x) + 0.25*x.^2;
+fplot(f, [-pi, pi]);
+title('Damped Wave'); xlabel('x'); ylabel('f(x)');
+
+% 2. Save workspace and equations
+save('my_session.omat');</code></pre>
+    </section>
+
+    <section class="panel ai-box">
+      <h2>AI Assistance Disclosure</h2>
+      <p>
+        OpenMat was developed with the assistance of AI coding agents (Google Antigravity / Gemini) for architecture scaffolding, C++20 implementation, refactoring, unit test generation, and documentation. All code is compiled and verified against our 30-test automated CTest/GoogleTest suite. See <a href="https://github.com/Kush-Kelaiya22/OpenMat/blob/master/AI_DISCLOSURE.md">AI_DISCLOSURE.md</a>.
+      </p>
+    </section>
+
+    <section class="panel">
+      <h2>License (GNU GPL-3.0)</h2>
+      <p>
+        OpenMat is free software licensed under the <strong>GNU General Public License v3.0</strong>, ensuring that OpenMat and all modified or derivative versions built on it remain free and open source.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>OpenMat &bull; <a href="https://github.com/Kush-Kelaiya22/OpenMat">GitHub</a> &bull; <a href="https://github.com/Kush-Kelaiya22/OpenMat/releases">Releases</a> &bull; <a href="https://github.com/Kush-Kelaiya22/OpenMat/blob/master/LICENSE">GPL-3.0 License</a></p>
+    </div>
+  </footer>
+</body>
+</html>
