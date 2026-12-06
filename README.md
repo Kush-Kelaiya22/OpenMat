@@ -3,6 +3,8 @@
 **OpenMat** is a lightweight, high-performance, open-source alternative to MATLAB written in **C++20** with **Eigen 3.4**, **Dear ImGui**, **ImPlot**, **OpenGL/GLFW**, dynamic **OpenCL / CUDA** GPU acceleration, and **FFmpeg** media export.
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![GitHub Pages](https://img.shields.io/badge/Docs-GitHub%20Pages-0072bd.svg)](https://kush-kelaiya22.github.io/OpenMat/)
+[![Release](https://img.shields.io/github/v/release/Kush-Kelaiya22/OpenMat)](https://github.com/Kush-Kelaiya22/OpenMat/releases)
 
 ## Key Features
 - **MATLAB-Compatible Desktop IDE**: Dockable Editor (with MATLAB syntax highlighting, undo/redo, breakpoints), Command Window (`fx >>` with history), Workspace & Equations browser, Current Folder navigator, Function Browser (`doc` with regex search), and MATLAB Light/Dark themes.

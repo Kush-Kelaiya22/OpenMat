@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.1 (2026-12-07)
+- **GitHub Pages & Releases**: Added `docs/` GitHub Pages documentation site, automated Windows x64 binary release packaging workflow (`.github/workflows/release.yml`), and `OpenMat-v0.2.1-windows-x64.zip` + `SHA256SUMS.txt`.
+- **AI Disclosure**: Prominent AI assistance disclosure on GitHub Pages, `README.md`, and `AI_DISCLOSURE.md`.
+
 ## v0.2.0 (2026-12-07)
 - **UI & Navigation**: Fixed main dockspace and 3D figure scroll-wheel movement; added MATLAB-style tabbed toolstrip ribbon (`HOME`, `PLOTS`, `EQUATIONS`), dedicated status bar, and interactive `Function Browser (doc)` with regex search.
 - **Equations & Persistence**: Added `@(x) ...` and `f(x) = ...` equation storage, `fplot`, `fsurf`, `save`/`load` (`.omat`), and plot metadata commands (`title`, `xlabel`, `ylabel`, `zlabel`, `grid`, `axis`).

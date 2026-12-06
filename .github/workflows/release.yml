@@ -1,0 +1,49 @@
+name: Release OpenMat Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure & Build
+        run: |
+          cmake -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/release --parallel
+          ctest --test-dir build/release --output-on-failure
+
+      - name: Package Windows x64 ZIP
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $pkgDir = "dist/OpenMat-$tag-windows-x64"
+          New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+          Copy-Item "build/release/ide/openmat_ide.exe" $pkgDir
+          Copy-Item "build/release/cli/omat.exe" $pkgDir
+          Copy-Item -Recurse "stdlib" "$pkgDir/stdlib"
+          Copy-Item "README.md","LICENSE","AI_DISCLOSURE.md","CHANGELOG.md" $pkgDir
+          $zipPath = "dist/OpenMat-$tag-windows-x64.zip"
+          Compress-Archive -Path "$pkgDir/*" -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash
+          "$hash  OpenMat-$tag-windows-x64.zip" | Out-File -Encoding ascii "dist/SHA256SUMS.txt"
+
+      - name: Upload Release Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/OpenMat-${{ github.ref_name }}-windows-x64.zip
+            dist/SHA256SUMS.txt
