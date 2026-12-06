@@ -30,6 +30,7 @@ target_include_directories(openmat_ide_editor PUBLIC
 target_link_libraries(openmat_ide_editor PUBLIC
   imgui
   openmat_ide_common
+  openmat_core
 )
 
 # Module 3: Interactive Command Window & Script Execution Terminal

@@ -22,6 +22,13 @@ struct StoredEquation {
   std::string rawDefinition;
 };
 
+struct HelpParamInfo {
+  std::string name;
+  std::string type;
+  std::string defaultVal;
+  std::string desc;
+};
+
 struct HelpSummary {
   std::string name;
   std::string category;
@@ -29,6 +36,7 @@ struct HelpSummary {
   std::string signature;
   std::string details;
   std::string example;
+  std::vector<HelpParamInfo> params;
 };
 
 struct EvalResult {
@@ -91,6 +99,7 @@ public:
   // Interactive Help & Regex Function Catalog
   static std::vector<HelpSummary> getHelpCatalog();
   static std::vector<HelpSummary> searchHelpRegex(const std::string& pattern);
+  static bool getFunctionHelp(const std::string& name, HelpSummary& out);
 
 private:
   EvalResult evalStatement(std::string stmt);

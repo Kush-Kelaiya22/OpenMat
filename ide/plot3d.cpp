@@ -1072,32 +1072,10 @@ void Plot3D::render(const char* title, bool* p_open) {
     return;
   }
 
-  // Sleek 1-Row MATLAB 3D Figure Toolbar with non-overlapping responsive wrapping
-  if (toolbarButton("Reset", true, "Reset camera view (Double-Click)")) resetView();
+  // Minimal Top Header Bar (leaves 92%+ of Figure 2 for the 3D viewport)
+  if (toolbarButton(holdState ? "Hold: ON" : "Hold: OFF", true)) holdState = !holdState;
 
-  if (toolbarButton("View...")) ImGui::OpenPopup("Plot3DViewPopup");
-  if (ImGui::BeginPopup("Plot3DViewPopup")) {
-    if (ImGui::MenuItem("3D Isometric")) setViewIsometric();
-    if (ImGui::MenuItem("Top (XY)")) setViewTop();
-    if (ImGui::MenuItem("Front (XZ)")) setViewFront();
-    if (ImGui::MenuItem("Side (YZ)")) setViewSide();
-    ImGui::Separator();
-    if (ImGui::MenuItem("Zoom In (+)")) zoomIn(1.25f);
-    if (ImGui::MenuItem("Zoom Out (-)")) zoomOut(1.25f);
-    ImGui::EndPopup();
-  }
-
-  if (toolbarButton(holdState ? "Hold: ON" : "Hold: OFF")) holdState = !holdState;
-
-  wrapSameLine(112.0f);
-  ImGui::SetNextItemWidth(110.0f);
-  int currentMode = static_cast<int>(mode);
-  const char* modeNames[] = {"Faceted", "Smooth", "Wireframe", "Points"};
-  if (ImGui::Combo("##Mode", &currentMode, modeNames, 4)) {
-    mode = static_cast<Plot3DMode>(currentMode);
-  }
-
-  wrapSameLine(102.0f);
+  wrapSameLine(104.0f);
   ImGui::SetNextItemWidth(100.0f);
   int currentCmap = static_cast<int>(colormap);
   const char* cmapNames[] = {"Parula", "Jet", "Viridis", "Hot", "Cool", "Plasma", "Turbo", "Desmos", "Sunset"};
@@ -1105,23 +1083,8 @@ void Plot3D::render(const char* title, bool* p_open) {
     colormap = static_cast<Colormap>(currentCmap);
   }
 
-  if (toolbarButton("Options...")) ImGui::OpenPopup("Plot3DOptionsPopup");
-  if (ImGui::BeginPopup("Plot3DOptionsPopup")) {
-    ImGui::MenuItem("3 Backdrop Planes", nullptr, &showBackdropPlanes);
-    ImGui::MenuItem("Acrylic Plane Fill", nullptr, &showPlaneFills);
-    ImGui::MenuItem("Plane Tick Numbers", nullptr, &showPlaneNumbers);
-    ImGui::MenuItem("Grid Lines", nullptr, &showGrid);
-    ImGui::MenuItem("Bounding Box", nullptr, &showBox);
-    ImGui::MenuItem("Specular Gloss", nullptr, &specularGloss);
-    ImGui::MenuItem("Dual-Tone Underside", nullptr, &dualToneShading);
-    ImGui::MenuItem("Orientation Triad", nullptr, &showTriad);
-    ImGui::MenuItem("Colorbar", nullptr, &showColorbar);
-    ImGui::Separator();
-    ImGui::SetNextItemWidth(140.0f);
-    ImGui::SliderFloat("Opacity", &surfaceAlpha, 0.3f, 1.0f, "%.2f");
-    ImGui::SetNextItemWidth(140.0f);
-    ImGui::SliderFloat("Z-Scale", &zScale, 0.2f, 3.0f, "%.1fx");
-    ImGui::EndPopup();
+  if (toolbarButton(showTransformPanel_ ? "Hide Inspector" : "Inspector")) {
+    showTransformPanel_ = !showTransformPanel_;
   }
 
   if (toolbarButton(showTransformPanel_ ? "Hide Light" : "Light & Vec")) {
@@ -1195,11 +1158,12 @@ void Plot3D::render(const char* title, bool* p_open) {
 
   ImGui::Separator();
 
-  // 3D Canvas
+  // Split viewport: 3D Canvas on left + optional collapsible Inspector on right
+  float inspectorW = showTransformPanel_ ? 245.0f : 0.0f;
+  ImVec2 totalAvail = ImGui::GetContentRegionAvail();
   ImVec2 canvasPos = ImGui::GetCursorScreenPos();
-  ImVec2 canvasSize = ImGui::GetContentRegionAvail();
-  if (canvasSize.x < 50.0f) canvasSize.x = 50.0f;
-  if (canvasSize.y < 50.0f) canvasSize.y = 50.0f;
+  ImVec2 canvasSize(std::max(80.0f, totalAvail.x - (showTransformPanel_ ? (inspectorW + 8.0f) : 0.0f)),
+                    std::max(80.0f, totalAvail.y));
 
   ImDrawList* drawList = ImGui::GetWindowDrawList();
 
@@ -1621,7 +1585,87 @@ void Plot3D::render(const char* title, bool* p_open) {
     }
   }
 
+  // 10. Floating Translucent View Preset Pill (Top-Left) & Telemetry Pill (Bottom-Right)
+  ImVec2 savedCursor = ImGui::GetCursorScreenPos();
+  ImGui::SetCursorScreenPos(ImVec2(canvasPos.x + 10.0f, canvasPos.y + 10.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 3.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
+  if (ImGui::SmallButton("Iso")) setViewIsometric();
+  ImGui::SameLine();
+  if (ImGui::SmallButton("XY")) setViewTop();
+  ImGui::SameLine();
+  if (ImGui::SmallButton("XZ")) setViewFront();
+  ImGui::SameLine();
+  if (ImGui::SmallButton("YZ")) setViewSide();
+  ImGui::SameLine();
+  if (ImGui::SmallButton("Reset")) resetView();
+  ImGui::PopStyleVar(2);
+  ImGui::SetCursorScreenPos(savedCursor);
+
+  char hudBuf[96];
+  std::snprintf(hudBuf, sizeof(hudBuf), "Az: %.0f  El: %.0f  %.2fx  |  LMB: Orbit  RMB/Shift: Pan  Wheel: Zoom", azimuth, elevation, zoom);
+  ImVec2 hudSz = ImGui::CalcTextSize(hudBuf);
+  if (canvasSize.x > hudSz.x + 100.0f) {
+    ImVec2 hp(canvasPos.x + canvasSize.x - hudSz.x - 14.0f, canvasPos.y + canvasSize.y - hudSz.y - 10.0f);
+    ImU32 hudBg = isDark_ ? IM_COL32(20, 23, 30, 195) : IM_COL32(248, 250, 252, 210);
+    ImU32 hudTxt = isDark_ ? IM_COL32(180, 190, 205, 235) : IM_COL32(50, 60, 75, 235);
+    drawList->AddRectFilled(ImVec2(hp.x - 7.0f, hp.y - 3.0f), ImVec2(hp.x + hudSz.x + 7.0f, hp.y + hudSz.y + 3.0f), hudBg, 4.0f);
+    drawList->AddText(hp, hudTxt, hudBuf);
+  }
+
   drawList->PopClipRect();
+
+  // Collapsible Right-Side 3D Studio Inspector Panel
+  if (showTransformPanel_) {
+    ImGui::SetCursorScreenPos(ImVec2(canvasPos.x + canvasSize.x + 8.0f, canvasPos.y));
+    if (ImGui::BeginChild("Plot3DInspector", ImVec2(inspectorW, canvasSize.y), ImGuiChildFlags_Borders)) {
+      ImGui::TextDisabled("RENDERING");
+      int currentMode = static_cast<int>(mode);
+      const char* modeNames[] = {"Faceted", "Smooth", "Wireframe", "Points"};
+      ImGui::SetNextItemWidth(-1.0f);
+      if (ImGui::Combo("##InspMode", &currentMode, modeNames, 4)) mode = static_cast<Plot3DMode>(currentMode);
+      ImGui::Checkbox("3 Backdrop Planes", &showBackdropPlanes);
+      ImGui::Checkbox("Acrylic Plane Fill", &showPlaneFills);
+      ImGui::Checkbox("Plane Numbers", &showPlaneNumbers);
+      ImGui::Checkbox("Grid Lines", &showGrid);
+      ImGui::Checkbox("Bounding Box", &showBox);
+      ImGui::Checkbox("Specular Gloss", &specularGloss);
+      ImGui::Checkbox("Dual-Tone", &dualToneShading);
+      ImGui::Checkbox("Triad", &showTriad);
+      ImGui::Checkbox("Colorbar", &showColorbar);
+
+      ImGui::Separator();
+      ImGui::TextDisabled("CAMERA & SCALE");
+      ImGui::SetNextItemWidth(-1.0f);
+      ImGui::SliderFloat("##Opacity", &surfaceAlpha, 0.3f, 1.0f, "Opacity %.2f");
+      ImGui::SetNextItemWidth(-1.0f);
+      ImGui::SliderFloat("##ZScale", &zScale, 0.2f, 3.0f, "Z-Scale %.1fx");
+
+      ImGui::Separator();
+      ImGui::TextDisabled("ROTATION & LIGHT");
+      ImGui::SetNextItemWidth(-1.0f);
+      ImGui::SliderFloat("##RotX", &rotAngleX, -180.0f, 180.0f, "Rot X %.0f");
+      ImGui::SetNextItemWidth(-1.0f);
+      ImGui::SliderFloat("##RotY", &rotAngleY, -180.0f, 180.0f, "Rot Y %.0f");
+      ImGui::SetNextItemWidth(-1.0f);
+      ImGui::SliderFloat("##RotZ", &rotAngleZ, -180.0f, 180.0f, "Rot Z %.0f");
+      ImGui::SetNextItemWidth(-1.0f);
+      ImGui::SliderFloat("##LightAz", &lightAzimuth, -180.0f, 180.0f, "Light Az %.0f");
+      ImGui::SetNextItemWidth(-1.0f);
+      ImGui::SliderFloat("##LightEl", &lightElevation, 0.0f, 90.0f, "Light El %.0f");
+
+      ImGui::Separator();
+      ImGui::TextDisabled("3D VECTORS");
+      if (ImGui::SmallButton("Add XYZ Basis")) {
+        addVector("X-axis", 2.0f, 0.0f, 0.0f);
+        addVector("Y-axis", 0.0f, 2.0f, 0.0f);
+        addVector("Z-axis", 0.0f, 0.0f, 2.0f);
+      }
+      ImGui::SameLine();
+      if (ImGui::SmallButton("Clear")) clearVectors();
+    }
+    ImGui::EndChild();
+  }
   ImGui::End();
 }
 

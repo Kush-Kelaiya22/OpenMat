@@ -652,5 +652,20 @@ TEST(OpenMatBackend, ParallelMatMulAndElementwise) {
   EXPECT_DOUBLE_EQ(dp, 200.0);
 }
 
+TEST(OpenMatSession, FunctionHelpParamMetadata) {
+  HelpSummary ls;
+  EXPECT_TRUE(Session::getFunctionHelp("linspace", ls));
+  EXPECT_EQ(ls.name, "linspace");
+  ASSERT_GE(ls.params.size(), 2u);
+  EXPECT_EQ(ls.params[1].name, "N");
+  EXPECT_EQ(ls.params[1].type, "int");
+  EXPECT_EQ(ls.params[1].defaultVal, "100");
+
+  HelpSummary pl;
+  EXPECT_TRUE(Session::getFunctionHelp("PLOT", pl));
+  EXPECT_EQ(pl.name, "plot");
+  EXPECT_FALSE(pl.params.empty());
+}
+
 
 
