@@ -8,6 +8,9 @@
 #include <cctype>
 #include <algorithm>
 #include <cmath>
+#include <regex>
+#include <chrono>
+#include <Eigen/Dense>
 
 namespace openmat {
 
@@ -322,6 +325,105 @@ const std::vector<HelpEntry>& getHelpDatabase() {
       {"load('my_session.omat')", "load project_eqs"},
       {"save", "whos", "equations"},
       {"restore", "import", "equations", "workspace"}
+    },
+    {
+      "regexp",
+      "Strings & Regex",
+      "Match regular expression (case-sensitive, 1-based indices)",
+      {"idx = regexp(str, pattern)"},
+      {{"str", "Input string."}, {"pattern", "ECMAScript regular expression pattern."}},
+      "Returns a row vector of 1-based starting indices where pattern matches str.",
+      {"regexp('OpenMat 2026', '[0-9]+')"},
+      {"regexpi", "regexprep", "strcmp"},
+      {"regex", "pattern", "match", "search", "string"}
+    },
+    {
+      "regexpi",
+      "Strings & Regex",
+      "Match regular expression (case-insensitive, 1-based indices)",
+      {"idx = regexpi(str, pattern)"},
+      {{"str", "Input string."}, {"pattern", "Case-insensitive regular expression pattern."}},
+      "Case-insensitive version of regexp.",
+      {"regexpi('OpenMat', 'mat')"},
+      {"regexp", "regexprep"},
+      {"regex", "case", "insensitive"}
+    },
+    {
+      "regexprep",
+      "Strings & Regex",
+      "Replace text using regular expression",
+      {"s = regexprep(str, pattern, rep)"},
+      {{"str", "Input string."}, {"pattern", "Regex pattern."}, {"rep", "Replacement text."}},
+      "Replaces all matches of pattern in str with rep.",
+      {"regexprep('a1 b2 c3', '[0-9]+', '#')"},
+      {"regexp", "regexpi"},
+      {"regex", "replace", "substitute"}
+    },
+    {
+      "outer",
+      "Vector & Matrix",
+      "Outer product of two vectors u * v'",
+      {"M = outer(u, v)"},
+      {{"u", "Column/row vector of length M."}, {"v", "Column/row vector of length N."}},
+      "Computes the M-by-N outer product matrix M(i, j) = u(i) * v(j).",
+      {"outer([1, 2, 3], [4, 5])"},
+      {"kron", "dot", "cross"},
+      {"vector", "multiplication", "tensor", "matrix"}
+    },
+    {
+      "kron",
+      "Vector & Matrix",
+      "Kronecker tensor product of two matrices",
+      {"K = kron(A, B)"},
+      {{"A", "M-by-N matrix."}, {"B", "P-by-Q matrix."}},
+      "Computes the (M*P)-by-(N*Q) Kronecker tensor product.",
+      {"kron(eye(2), [1, 2; 3, 4])"},
+      {"outer", "diag", "reshape"},
+      {"tensor", "kronecker", "block", "matrix"}
+    },
+    {
+      "eig",
+      "Linear Algebra & Solvers",
+      "Eigenvalues of a square matrix",
+      {"d = eig(A)"},
+      {{"A", "Square numeric matrix."}},
+      "Computes the real parts of eigenvalues of A using Eigen::EigenSolver.",
+      {"eig([2, 1; 1, 2])"},
+      {"svd", "inv", "det"},
+      {"eigenvalue", "spectrum", "linear algebra"}
+    },
+    {
+      "svd",
+      "Linear Algebra & Solvers",
+      "Singular value decomposition (singular values)",
+      {"s = svd(A)"},
+      {{"A", "M-by-N numeric matrix."}},
+      "Computes the singular values of A in descending order using Eigen::JacobiSVD.",
+      {"svd([1, 2; 3, 4; 5, 6])"},
+      {"eig", "rank", "norm"},
+      {"singular", "decomposition", "linear algebra"}
+    },
+    {
+      "std",
+      "Math & Statistics",
+      "Standard deviation, variance, median, and sorting",
+      {"std(X)", "var(X)", "median(X)", "sort(X)"},
+      {{"X", "Numeric vector or matrix."}},
+      "Sample standard deviation (N-1), sample variance, median, and ascending sort.",
+      {"std([2, 4, 4, 4, 5, 5, 7, 9])"},
+      {"mean", "sum", "min", "max"},
+      {"statistics", "variance", "deviation", "sort"}
+    },
+    {
+      "tic",
+      "System & Timing",
+      "Start and read high-resolution stopwatch timer",
+      {"tic", "elapsed = toc"},
+      {},
+      "Measures wall-clock elapsed time in seconds between tic and toc.",
+      {"tic; A = rand(200, 200) * rand(200, 200); toc"},
+      {"gpuDevice"},
+      {"timer", "benchmark", "performance"}
     },
 
     // Linear Algebra & Solvers
@@ -1480,6 +1582,11 @@ EvalResult Session::evalFile(const std::string& filepath) {
     "../../../", "../../../stdlib/",
     "../../../../", "../../../../stdlib/"
   };
+  if (const char* up = std::getenv("USERPROFILE")) {
+    prefixes.push_back(std::string(up) + "\\Documents\\OpenMat\\scripts\\");
+  } else if (const char* hm = std::getenv("HOME")) {
+    prefixes.push_back(std::string(hm) + "/OpenMat/scripts/");
+  }
   std::error_code ec;
   std::string found = "";
   for (const auto& p : prefixes) {
@@ -1575,6 +1682,19 @@ EvalResult Session::evalStatement(std::string stmt) {
   }
 
   // System & Command Line Commands
+  static auto g_ticTime = std::chrono::steady_clock::now();
+  if (stmt == "tic") {
+    g_ticTime = std::chrono::steady_clock::now();
+    return {true, "", suppressed};
+  }
+  if (stmt == "toc") {
+    auto now = std::chrono::steady_clock::now();
+    double sec = std::chrono::duration<double>(now - g_ticTime).count();
+    setVariable("ans", Value(sec));
+    std::ostringstream ss;
+    ss << "Elapsed time is " << std::fixed << std::setprecision(6) << sec << " seconds.\n";
+    return {true, suppressed ? "" : ss.str(), suppressed};
+  }
   if (stmt == "clc") {
     return {true, "", suppressed};
   }
@@ -1827,8 +1947,18 @@ Value Session::evalExpression(std::string expr) {
     return Value(Array(expr.substr(1, expr.size() - 2)));
   }
 
-  // 1. Matrix literal: [1, 2; 3, 4]
-  if (expr.front() == '[' && expr.back() == ']') {
+  // 1. Matrix literal: [1, 2; 3, 4] (only if opening '[' matches closing ']' at end)
+  bool isSingleMatrixLiteral = false;
+  if (expr.size() >= 2 && expr.front() == '[' && expr.back() == ']') {
+    int md = 0;
+    isSingleMatrixLiteral = true;
+    for (size_t i = 0; i + 1 < expr.size(); ++i) {
+      if (expr[i] == '[') md++;
+      else if (expr[i] == ']') md--;
+      if (md == 0) { isSingleMatrixLiteral = false; break; }
+    }
+  }
+  if (isSingleMatrixLiteral) {
     std::string content = expr.substr(1, expr.size() - 2);
     std::vector<std::string> rows;
     size_t start = 0;
@@ -2294,20 +2424,154 @@ Value Session::evalExpression(std::string expr) {
 
     // Vector Operations & Norms
     if (fn == "norm" && !args.empty()) {
-      double sumSq = 0.0;
-      for (size_t i = 0; i < args[0].numel(); ++i) {
-        double v = args[0].asArray().getScalar(i);
-        sumSq += v * v;
+      double p = (args.size() >= 2) ? args[1].toDouble() : 2.0;
+      if (p == 1.0) {
+        double s = 0.0;
+        for (size_t i = 0; i < args[0].numel(); ++i) s += std::abs(args[0].asArray().getScalar(i));
+        return Value(s);
+      } else if (std::isinf(p)) {
+        double m = 0.0;
+        for (size_t i = 0; i < args[0].numel(); ++i) m = std::max(m, std::abs(args[0].asArray().getScalar(i)));
+        return Value(m);
+      } else if (p == 2.0) {
+        double sumSq = 0.0;
+        for (size_t i = 0; i < args[0].numel(); ++i) {
+          double v = args[0].asArray().getScalar(i);
+          sumSq += v * v;
+        }
+        return Value(std::sqrt(sumSq));
+      } else {
+        double sumP = 0.0;
+        for (size_t i = 0; i < args[0].numel(); ++i) sumP += std::pow(std::abs(args[0].asArray().getScalar(i)), p);
+        return Value(std::pow(sumP, 1.0 / p));
       }
-      return Value(std::sqrt(sumSq));
     }
     if (fn == "dot" && args.size() >= 2) {
       size_t count = std::min(args[0].numel(), args[1].numel());
+      if (count >= 65536 && backend::isAutoGpuEnabled()) {
+        return Value(backend::parallelDot(args[0].asArray().dataDouble(), args[1].asArray().dataDouble(), count));
+      }
       double dotProd = 0.0;
       for (size_t i = 0; i < count; ++i) {
         dotProd += args[0].asArray().getScalar(i) * args[1].asArray().getScalar(i);
       }
       return Value(dotProd);
+    }
+    if (fn == "outer" && args.size() >= 2) {
+      size_t m = args[0].numel();
+      size_t n = args[1].numel();
+      Array res(Dims(m, n), ClassID::Double);
+      for (size_t c = 0; c < n; ++c) {
+        double bv = args[1].asArray().getScalar(c);
+        for (size_t r = 0; r < m; ++r) {
+          res.set(r, c, args[0].asArray().getScalar(r) * bv);
+        }
+      }
+      return Value(res);
+    }
+    if (fn == "kron" && args.size() >= 2) {
+      size_t rA = args[0].dims().rows(), cA = args[0].dims().cols();
+      size_t rB = args[1].dims().rows(), cB = args[1].dims().cols();
+      Array res(Dims(rA * rB, cA * cB), ClassID::Double);
+      for (size_t ca = 0; ca < cA; ++ca) {
+        for (size_t ra = 0; ra < rA; ++ra) {
+          double aVal = args[0].asArray().get(ra, ca);
+          for (size_t cb = 0; cb < cB; ++cb) {
+            for (size_t rb = 0; rb < rB; ++rb) {
+              res.set(ra * rB + rb, ca * cB + cb, aVal * args[1].asArray().get(rb, cb));
+            }
+          }
+        }
+      }
+      return Value(res);
+    }
+    if (fn == "diag" && !args.empty()) {
+      const auto& d = args[0].dims();
+      if (d.rows() == 1 || d.cols() == 1) {
+        size_t n = args[0].numel();
+        Array res = Array::zeros(Dims(n, n));
+        for (size_t i = 0; i < n; ++i) res.set(i, i, args[0].asArray().getScalar(i));
+        return Value(res);
+      }
+      size_t n = std::min(d.rows(), d.cols());
+      Array res(Dims(n, 1), ClassID::Double);
+      for (size_t i = 0; i < n; ++i) res.setScalar(i, args[0].asArray().get(i, i));
+      return Value(res);
+    }
+    if (fn == "trace" && !args.empty()) {
+      size_t n = std::min(args[0].dims().rows(), args[0].dims().cols());
+      double tr = 0.0;
+      for (size_t i = 0; i < n; ++i) tr += args[0].asArray().get(i, i);
+      return Value(tr);
+    }
+    if (fn == "reshape" && args.size() >= 3) {
+      size_t r = static_cast<size_t>(args[1].toDouble());
+      size_t c = static_cast<size_t>(args[2].toDouble());
+      if (r * c != args[0].numel()) throw std::runtime_error("RESHAPE: number of elements must not change.");
+      Array res(Dims(r, c), ClassID::Double);
+      for (size_t i = 0; i < r * c; ++i) res.setScalar(i, args[0].asArray().getScalar(i));
+      return Value(res);
+    }
+    if (fn == "length" && !args.empty()) {
+      return Value(static_cast<double>(std::max(args[0].dims().rows(), args[0].dims().cols())));
+    }
+    if (fn == "size" && !args.empty()) {
+      Array res(Dims(1, 2), ClassID::Double);
+      res.setScalar(0, static_cast<double>(args[0].dims().rows()));
+      res.setScalar(1, static_cast<double>(args[0].dims().cols()));
+      return Value(res);
+    }
+    if (fn == "numel" && !args.empty()) {
+      return Value(static_cast<double>(args[0].numel()));
+    }
+    if (fn == "ndims" && !args.empty()) {
+      return Value(2.0);
+    }
+    if (fn == "fliplr" && !args.empty()) {
+      size_t R = args[0].dims().rows(), C = args[0].dims().cols();
+      Array res(Dims(R, C), ClassID::Double);
+      for (size_t c = 0; c < C; ++c) {
+        for (size_t r = 0; r < R; ++r) res.set(r, c, args[0].asArray().get(r, C - 1 - c));
+      }
+      return Value(res);
+    }
+    if (fn == "flipud" && !args.empty()) {
+      size_t R = args[0].dims().rows(), C = args[0].dims().cols();
+      Array res(Dims(R, C), ClassID::Double);
+      for (size_t c = 0; c < C; ++c) {
+        for (size_t r = 0; r < R; ++r) res.set(r, c, args[0].asArray().get(R - 1 - r, c));
+      }
+      return Value(res);
+    }
+    if (fn == "logspace") {
+      double a = args.size() > 0 ? args[0].toDouble() : 0.0;
+      double b = args.size() > 1 ? args[1].toDouble() : 1.0;
+      size_t n = args.size() > 2 ? static_cast<size_t>(args[2].toDouble()) : 50;
+      if (n < 2) n = 50;
+      Array res(Dims(1, n), ClassID::Double);
+      for (size_t i = 0; i < n; ++i) {
+        double e = a + (b - a) * static_cast<double>(i) / static_cast<double>(n - 1);
+        res.setScalar(i, std::pow(10.0, e));
+      }
+      return Value(res);
+    }
+    if (fn == "eig" && !args.empty()) {
+      size_t R = args[0].dims().rows(), C = args[0].dims().cols();
+      if (R != C) throw std::runtime_error("EIG requires a square matrix.");
+      Eigen::Map<const Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor>> mat(args[0].asArray().dataDouble(), R, C);
+      Eigen::EigenSolver<Eigen::MatrixXd> es(mat, false);
+      Array res(Dims(R, 1), ClassID::Double);
+      for (size_t i = 0; i < R; ++i) res.setScalar(i, es.eigenvalues()[static_cast<Eigen::Index>(i)].real());
+      return Value(res);
+    }
+    if (fn == "svd" && !args.empty()) {
+      size_t R = args[0].dims().rows(), C = args[0].dims().cols();
+      Eigen::Map<const Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor>> mat(args[0].asArray().dataDouble(), R, C);
+      Eigen::JacobiSVD<Eigen::MatrixXd> svd(mat);
+      const auto& sv = svd.singularValues();
+      Array res(Dims(static_cast<size_t>(sv.size()), 1), ClassID::Double);
+      for (Eigen::Index i = 0; i < sv.size(); ++i) res.setScalar(static_cast<size_t>(i), sv[i]);
+      return Value(res);
     }
     if (fn == "cross" && args.size() >= 2) {
       if (args[0].numel() < 3 || args[1].numel() < 3) {
@@ -2375,11 +2639,126 @@ Value Session::evalExpression(std::string expr) {
     if (fn == "sqrt" && !args.empty()) return Value::sqrt(args[0]);
     if (fn == "abs" && !args.empty()) return Value::abs(args[0]);
 
-    // Reductions
+    auto mapUnary = [&](auto scalarFn) -> Value {
+      Array res(args[0].dims(), ClassID::Double);
+      for (size_t i = 0; i < args[0].numel(); ++i) res.setScalar(i, scalarFn(args[0].asArray().getScalar(i)));
+      return Value(res);
+    };
+    if (fn == "asin" && !args.empty()) return mapUnary([](double x) { return std::asin(x); });
+    if (fn == "acos" && !args.empty()) return mapUnary([](double x) { return std::acos(x); });
+    if (fn == "atan" && !args.empty()) return mapUnary([](double x) { return std::atan(x); });
+    if (fn == "atan2" && args.size() >= 2) {
+      size_t n = std::min(args[0].numel(), args[1].numel());
+      Array res(args[0].dims(), ClassID::Double);
+      for (size_t i = 0; i < n; ++i) res.setScalar(i, std::atan2(args[0].asArray().getScalar(i), args[1].asArray().getScalar(i)));
+      return Value(res);
+    }
+    if (fn == "sinh" && !args.empty()) return mapUnary([](double x) { return std::sinh(x); });
+    if (fn == "cosh" && !args.empty()) return mapUnary([](double x) { return std::cosh(x); });
+    if (fn == "tanh" && !args.empty()) return mapUnary([](double x) { return std::tanh(x); });
+    if (fn == "log10" && !args.empty()) return mapUnary([](double x) { return std::log10(x); });
+    if (fn == "log2" && !args.empty()) return mapUnary([](double x) { return std::log2(x); });
+    if (fn == "floor" && !args.empty()) return mapUnary([](double x) { return std::floor(x); });
+    if (fn == "ceil" && !args.empty()) return mapUnary([](double x) { return std::ceil(x); });
+    if (fn == "round" && !args.empty()) return mapUnary([](double x) { return std::round(x); });
+    if (fn == "sign" && !args.empty()) return mapUnary([](double x) { return (x > 0.0) ? 1.0 : (x < 0.0 ? -1.0 : 0.0); });
+    if (fn == "mod" && args.size() >= 2) {
+      double m = args[1].toDouble();
+      return mapUnary([m](double x) { double r = std::fmod(x, m); return (r != 0.0 && ((r < 0.0) != (m < 0.0))) ? (r + m) : r; });
+    }
+    if (fn == "rem" && args.size() >= 2) {
+      double m = args[1].toDouble();
+      return mapUnary([m](double x) { return std::fmod(x, m); });
+    }
+
+    // Reductions & Statistics
     if (fn == "sum" && !args.empty()) return Value::sum(args[0]);
     if (fn == "mean" && !args.empty()) return Value::mean(args[0]);
     if (fn == "min" && !args.empty()) return Value::min(args[0]);
     if (fn == "max" && !args.empty()) return Value::max(args[0]);
+    if (fn == "prod" && !args.empty()) {
+      double p = 1.0;
+      for (size_t i = 0; i < args[0].numel(); ++i) p *= args[0].asArray().getScalar(i);
+      return Value(p);
+    }
+    if (fn == "cumsum" && !args.empty()) {
+      Array res(args[0].dims(), ClassID::Double);
+      double acc = 0.0;
+      for (size_t i = 0; i < args[0].numel(); ++i) {
+        acc += args[0].asArray().getScalar(i);
+        res.setScalar(i, acc);
+      }
+      return Value(res);
+    }
+    if ((fn == "std" || fn == "var") && !args.empty()) {
+      size_t n = args[0].numel();
+      if (n <= 1) return Value(0.0);
+      double m = Value::mean(args[0]).toDouble();
+      double s2 = 0.0;
+      for (size_t i = 0; i < n; ++i) {
+        double d = args[0].asArray().getScalar(i) - m;
+        s2 += d * d;
+      }
+      double v = s2 / static_cast<double>(n - 1);
+      return Value(fn == "var" ? v : std::sqrt(v));
+    }
+    if (fn == "median" && !args.empty()) {
+      size_t n = args[0].numel();
+      if (n == 0) return Value(0.0);
+      std::vector<double> vals(n);
+      for (size_t i = 0; i < n; ++i) vals[i] = args[0].asArray().getScalar(i);
+      std::sort(vals.begin(), vals.end());
+      return Value((n % 2 == 1) ? vals[n / 2] : 0.5 * (vals[n / 2 - 1] + vals[n / 2]));
+    }
+    if (fn == "sort" && !args.empty()) {
+      size_t n = args[0].numel();
+      std::vector<double> vals(n);
+      for (size_t i = 0; i < n; ++i) vals[i] = args[0].asArray().getScalar(i);
+      std::sort(vals.begin(), vals.end());
+      Array res(args[0].dims(), ClassID::Double);
+      for (size_t i = 0; i < n; ++i) res.setScalar(i, vals[i]);
+      return Value(res);
+    }
+
+    // Strings & Regex
+    if ((fn == "regexp" || fn == "regexpi") && args.size() >= 2) {
+      std::string text = valueToCharString(args[0]);
+      std::string pat = valueToCharString(args[1]);
+      auto flags = std::regex_constants::ECMAScript;
+      if (fn == "regexpi") flags |= std::regex_constants::icase;
+      std::regex rx(pat, flags);
+      std::vector<double> starts;
+      for (std::sregex_iterator it(text.begin(), text.end(), rx), end; it != end; ++it) {
+        starts.push_back(static_cast<double>(it->position() + 1));
+      }
+      if (starts.empty()) return Value(Array::zeros(Dims(0, 0)));
+      Array res(Dims(1, starts.size()), ClassID::Double);
+      for (size_t i = 0; i < starts.size(); ++i) res.setScalar(i, starts[i]);
+      return Value(res);
+    }
+    if (fn == "regexprep" && args.size() >= 3) {
+      std::string text = valueToCharString(args[0]);
+      std::string pat = valueToCharString(args[1]);
+      std::string rep = valueToCharString(args[2]);
+      std::regex rx(pat, std::regex_constants::ECMAScript);
+      return Value(Array(std::regex_replace(text, rx, rep)));
+    }
+    if (fn == "strcmp" && args.size() >= 2) {
+      return Value(valueToCharString(args[0]) == valueToCharString(args[1]) ? 1.0 : 0.0);
+    }
+    if (fn == "strlength" && !args.empty()) {
+      return Value(static_cast<double>(valueToCharString(args[0]).size()));
+    }
+    if (fn == "lower" && !args.empty()) {
+      std::string s = valueToCharString(args[0]);
+      std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)::tolower(c); });
+      return Value(Array(s));
+    }
+    if (fn == "upper" && !args.empty()) {
+      std::string s = valueToCharString(args[0]);
+      std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)::toupper(c); });
+      return Value(Array(s));
+    }
 
     // Linear algebra
     if (fn == "inv" && !args.empty()) return Value::inv(args[0]);
@@ -2483,6 +2862,58 @@ Value Session::evalExpression(std::string expr) {
   } catch (...) {}
 
   throw std::runtime_error("Syntax error or unrecognized expression: '" + expr + "'");
+}
+
+std::vector<HelpSummary> Session::getHelpCatalog() {
+  std::vector<HelpSummary> out;
+  const auto& db = getHelpDatabase();
+  out.reserve(db.size());
+  for (const auto& e : db) {
+    HelpSummary s;
+    s.name = e.name;
+    s.category = e.category;
+    s.brief = e.brief;
+    if (!e.signatures.empty()) {
+      for (size_t i = 0; i < e.signatures.size(); ++i) {
+        if (i > 0) s.signature += "  |  ";
+        s.signature += e.signatures[i];
+      }
+    }
+    s.details = e.details;
+    if (!e.examples.empty()) s.example = e.examples[0];
+    out.push_back(std::move(s));
+  }
+  return out;
+}
+
+std::vector<HelpSummary> Session::searchHelpRegex(const std::string& pattern) {
+  auto all = getHelpCatalog();
+  std::string pat = trim(pattern);
+  if (pat.empty()) return all;
+
+  std::vector<HelpSummary> matches;
+  try {
+    std::regex rx(pat, std::regex_constants::ECMAScript | std::regex_constants::icase);
+    for (const auto& item : all) {
+      if (std::regex_search(item.name, rx) ||
+          std::regex_search(item.category, rx) ||
+          std::regex_search(item.brief, rx) ||
+          std::regex_search(item.details, rx)) {
+        matches.push_back(item);
+      }
+    }
+  } catch (const std::regex_error&) {
+    std::string lowerPat = pat;
+    std::transform(lowerPat.begin(), lowerPat.end(), lowerPat.begin(), [](unsigned char c) { return (char)::tolower(c); });
+    for (const auto& item : all) {
+      std::string hay = item.name + " " + item.category + " " + item.brief;
+      std::transform(hay.begin(), hay.end(), hay.begin(), [](unsigned char c) { return (char)::tolower(c); });
+      if (hay.find(lowerPat) != std::string::npos) {
+        matches.push_back(item);
+      }
+    }
+  }
+  return matches;
 }
 
 } // namespace openmat

@@ -1,137 +1,36 @@
-# OpenMat (MPLab)
+# OpenMat
 
-[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B20)
-[![CMake](https://img.shields.io/badge/CMake-3.25%2B-064F8C.svg)](https://cmake.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.0.0-brightgreen.svg)](CMakeLists.txt)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#building-from-source)
+**OpenMat** is a lightweight, high-performance, open-source alternative to MATLAB written in **C++20** with **Eigen 3.4**, **Dear ImGui**, **ImPlot**, **OpenGL/GLFW**, dynamic **OpenCL / CUDA** GPU acceleration, and **FFmpeg** media export.
 
-**OpenMat** is a high-performance, open-source technical computing environment and numerical computing platform engineered in modern C++20. Designed as an unbloated, lightning-fast alternative to MATLAB®, OpenMat combines an intuitive vectorized scripting language with an interactive desktop IDE, real-time 2D and 3D hardware-accelerated plotting, and direct GPU/CPU computational backends.
-
----
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 ## Key Features
+- **MATLAB-Compatible Desktop IDE**: Dockable Editor (with MATLAB syntax highlighting, undo/redo, breakpoints), Command Window (`fx >>` with history), Workspace & Equations browser, Current Folder navigator, Function Browser (`doc` with regex search), and MATLAB Light/Dark themes.
+- **2D & 3D Interactive Visualization**:
+  - `plot`, `fplot`, `plot3`, `surf`, `mesh`, `fsurf`, `peaks`, `hold on/off`, `title`, `xlabel`, `ylabel`, `zlabel`, `grid`, `axis equal`.
+  - Cursor-anchored 2D zoom, intersection detection, 3D dynamic backdrop planes, and detachable figure windows.
+- **Equations & Persistence**:
+  - Store anonymous functions (`f = @(x) sin(x) + 0.25*x.^2`) and shorthand equations (`g(x, y) = x.^2 + y.^2`).
+  - Save/load full workspace variables and equations to `.omat` files (`save` / `load`).
+- **Vector & Matrix Math**:
+  - Inner/outer vector multiplication, MATLAB R2016b+ implicit expansion, `kron`, `diag`, `trace`, `eig`, `svd`, `norm`, `dot`, `cross`, `rot2d`/`rotx`/`roty`/`rotz`.
+  - Regular expressions: `regexp`, `regexpi`, `regexprep`.
+- **Parallel & GPU Compute**:
+  - Dynamic runtime binding for **OpenCL** (`OpenCL.dll`) and **CUDA** (`nvcuda.dll`) plus multi-threaded CPU & Eigen SIMD fallback.
+- **FFmpeg Media Export**:
+  - Exports PNG/BMP/JPG images and H.264 MP4 videos via `ffmpeg` when available on `PATH`, with built-in Windows Media Foundation / `stb_image_write` fallback.
 
-### 1. Vectorized Numerical Engine (`core`)
-* **MATLAB-Compatible Scripting Syntax**: Matrix literals `[1, 2; 3, 4]`, range expressions `1:0.1:10`, row-major/column-major conversions, multi-dimensional tensor indexing, and element-wise array operations (`.*`, `./`, `.^`).
-* **Linear Algebra & Decompositions**: Direct Eigen 3.4 integration supporting matrix inverses (`inv`), determinants (`det`), eigenvalues (`eig`), SVD (`svd`), LU (`lu`), QR (`qr`), and Cholesky (`chol`).
-* **Dynamic Workspace Session**: Real-time variable inspection (`who`, `whos`), execution history, variable scoping, and execution control (`clear`, `clc`, `format`).
+## Modular Architecture
+- `openmat_backend` (`backend/`): Dynamic CUDA/OpenCL/DXGI detection & parallel compute kernels.
+- `openmat_core` (`core/`): Column-major `Array`/`Value` engine, implicit expansion, parser, regex, and session persistence.
+- `omat` (`cli/`): Standalone interactive CLI & script runner.
+- `ide/` (`openmat_ide_common`, `openmat_ide_editor`, `openmat_ide_terminal`, `openmat_ide_media`, `openmat_ide_plot2d`, `openmat_ide_plot3d`, `openmat_ide_settings`, `openmat_ide`): Independently compiled IDE subsystems.
 
-### 2. Modern Desktop IDE (`ide`)
-* **Docking Workspace**: Multi-window layout powered by Dear ImGui with docking support (Editor, Command Window, Workspace Inspector, Current Folder Explorer, History, and Plot figures).
-* **Authentic MATLAB Themes**: Pixel-calibrated **MATLAB Light** and **MATLAB Dark** themes matching MathWorks' official palette (no synthetic or neon tones).
-* **Distraction-Free Editor**: Clean empty-state start without unwanted scratch buffers; scripts load on click directly from the file explorer. Real-time MATLAB syntax highlighting, line numbers, and breakpoints.
-* **Responsive Scaling**: Integrated UI and font scaling supporting high-DPI displays and variable font sizing without UI overlap or clipping.
-
-### 3. Interactive 2D & 3D Visualization
-* **2D Graphics (`Figure 1`)**: Multi-series plotting, interactive mouse-wheel zoom, box zoom, gridline toggles, intersection detection, data inspection pins, and high-DPI frame capture.
-* **3D Surface & Curve Graphics (`Figure 2`)**:
-  - **Identical Square Backdrop Planes**: Three orthogonal bounding planes (XY, XZ, YZ) of equal size ($2L \times 2L$) with dynamic grid meshes and zoom-adaptive tick numbering.
-  - **Angle-Adaptive Projection**: Backdrop planes dynamically shift to the back of the bounding cube from any camera viewing angle (including front-facing views), ensuring lines and surfaces remain unobstructed.
-  - **Calibrated Orbit Controls**: Un-inverted, natural mouse orbit drag rotation around both the Z (azimuth) and horizontal (elevation) axes.
-  - **Colormaps & Shading**: Parula, Viridis, Jet, Turbo, and Desmos colormaps with specular gloss and dual-tone surface lighting.
-
-### 4. Compressed Media Export (`ide/media_export`)
-* **Ultra-Compact Motion JPEG (`MJPG`) Video Recording**: Multi-frame animations and 360° turntable sweeps compress to compact AVI files (~5–15 MB for multi-second clips vs. >1 GB uncompressed) with zero quality loss and exact RGB color fidelity.
-* **Crisp Image Snapshots**: Single-click lossless PNG snapshots for reports and publications.
-
----
-
-## Architecture Overview
-
-```text
-MPLab / OpenMat
-├── core/               # Mathematical engine, numerical types, parser, session
-│   ├── include/openmat/# Public headers (Array, Dims, Session, Version)
-│   └── src/            # Implementation of interpreter, functions, linear algebra
-├── backend/            # Multi-device hardware abstraction (CPU / CUDA GPU hooks)
-├── ide/                # Dear ImGui desktop application
-│   ├── app.cpp         # Main dockspace, menu bar, and window coordination
-│   ├── editor.cpp      # MATLAB syntax editor with authentic color palettes
-│   ├── cmd_terminal.cpp# Interactive REPL command window
-│   ├── plot2d.cpp      # ImPlot 2D graph renderer and export
-│   ├── plot3d.cpp      # 3D surface/curve engine with dynamic backdrop planes
-│   ├── media_export.cpp# High-efficiency Motion JPEG video & PNG image exporter
-│   └── font_manager.cpp# High-DPI font scanning and rasterization
-├── cli/                # Lightweight command-line interpreter binary
-├── tests/              # GoogleTest test suite
-└── scripts/            # Build and packaging automation scripts
-```
-
----
-
-## Building from Source
-
-### Prerequisites
-* **C++20 Compliant Compiler**:
-  - Windows: Visual Studio 2022 / 2026 (MSVC v143+)
-  - Linux: GCC 11+ or Clang 14+
-  - macOS: Apple Clang 14+
-* **CMake 3.25 or newer**
-* **Ninja** (recommended)
-
-### Windows (Automated Build & Test)
-Run the provided unified build script from a standard command prompt or terminal:
-```cmd
+## Building & Testing (Windows MSVC / Ninja)
+```powershell
 scripts\build.bat
 ```
-This script initializes the MSVC x64 developer environment, configures CMake via Ninja, compiles all targets in Release mode, and runs the entire automated test suite.
+All 30 unit and GUI tests run automatically via `ctest`.
 
-### Manual CMake Build
-```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
-ctest --test-dir build --output-on-failure
-```
-
-The resulting binaries will be available at:
-* IDE: `build/ide/openmat_ide` (`.exe` on Windows)
-* CLI: `build/cli/openmat_cli` (`.exe` on Windows)
-
----
-
-## Automated Testing
-
-OpenMat includes an extensive suite of automated tests covering mathematical correctness, memory semantics, GUI lifecycle, and media compression:
-
-```bash
-ctest --test-dir build --output-on-failure
-```
-
-Test coverage includes:
-* `OpenMatCore`: Versioning and metadata contracts.
-* `OpenMatDims`: Multi-dimensional tensor sizing and subscript indexing.
-* `OpenMatBuffer` & `OpenMatArray`: Zero-allocation copy-on-write semantics and vector operations.
-* `OpenMatValue`: Linear algebra and numerical operations.
-* `OpenMatSession`: Script execution, workspace retention, and plot callbacks.
-* `OpenMatPlot2D`: ImPlot setup lifecycle and assert-free rendering under zoom/pan.
-* `OpenMatPlot3D`: Dynamic backdrop planes and calibrated camera projections.
-* `OpenMatMediaExport`: Motion JPEG video compression and file size benchmarks.
-* `OpenMatEditor`: Empty-state defaults and file load/save workflows.
-
----
-
-## Keyboard Shortcuts
-
-| Shortcut | Action |
-| :--- | :--- |
-| `Ctrl + N` | New Script |
-| `Ctrl + O` | Open File Dialog |
-| `Ctrl + S` | Save Current Script |
-| `Ctrl + Shift + S` | Save As... |
-| `Ctrl + W` | Close File |
-| `Ctrl + ,` | Preferences & Settings |
-| `Ctrl + Shift + D` | Toggle Dark / Light Theme |
-| `Ctrl + Shift + L` | Reset Desktop Layout |
-| `F5` | Run Full Script in Editor |
-| `F9` | Evaluate Selected Code |
-| `F12` | Toggle Breakpoint at Cursor |
-| `Ctrl + L` | Clear Command Window (`clc`) |
-| `F1` | Open Documentation & Keyboard Shortcuts |
-
----
-
-## License
-
-OpenMat is licensed under the [MIT License](LICENSE).
-Copyright (c) 2026 OpenMat Contributors.
+## License & AI Disclosure
+OpenMat is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — ensuring OpenMat and all derivative versions remain free and open source. See [LICENSE](LICENSE), [CONTRIBUTING.md](CONTRIBUTING.md), and [AI_DISCLOSURE.md](AI_DISCLOSURE.md).

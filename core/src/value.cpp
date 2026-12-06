@@ -1,10 +1,65 @@
 #include "openmat/value.hpp"
+#include "openmat/backend.hpp"
 #include <Eigen/Dense>
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
 
 namespace openmat {
+
+namespace {
+
+template <typename Fn>
+Value broadcastElementwise(const Value& a, const Value& b, Fn op, const char* errMsg) {
+  if (a.isScalar()) {
+    double s = a.toDouble();
+    Array res(b.dims(), ClassID::Double);
+    for (size_t i = 0; i < b.numel(); ++i) {
+      res.setScalar(i, op(s, b.asArray().getScalar(i)));
+    }
+    return Value(res);
+  }
+  if (b.isScalar()) {
+    double s = b.toDouble();
+    Array res(a.dims(), ClassID::Double);
+    for (size_t i = 0; i < a.numel(); ++i) {
+      res.setScalar(i, op(a.asArray().getScalar(i), s));
+    }
+    return Value(res);
+  }
+  if (a.dims() == b.dims()) {
+    Array res(a.dims(), ClassID::Double);
+    for (size_t i = 0; i < a.numel(); ++i) {
+      res.setScalar(i, op(a.asArray().getScalar(i), b.asArray().getScalar(i)));
+    }
+    return Value(res);
+  }
+
+  // MATLAB R2016b+ Implicit Expansion for 2-D matrices/vectors
+  size_t rA = a.dims().rows(), cA = a.dims().cols();
+  size_t rB = b.dims().rows(), cB = b.dims().cols();
+  bool rowsCompat = (rA == rB || rA == 1 || rB == 1);
+  bool colsCompat = (cA == cB || cA == 1 || cB == 1);
+  if (!rowsCompat || !colsCompat) {
+    throw std::runtime_error(errMsg);
+  }
+
+  size_t rOut = std::max(rA, rB);
+  size_t cOut = std::max(cA, cB);
+  Array res(Dims(rOut, cOut), ClassID::Double);
+  for (size_t c = 0; c < cOut; ++c) {
+    size_t ca = (cA == 1) ? 0 : c;
+    size_t cb = (cB == 1) ? 0 : c;
+    for (size_t r = 0; r < rOut; ++r) {
+      size_t ra = (rA == 1) ? 0 : r;
+      size_t rb = (rB == 1) ? 0 : r;
+      res.set(r, c, op(a.asArray().get(ra, ca), b.asArray().get(rb, cb)));
+    }
+  }
+  return Value(res);
+}
+
+} // namespace
 
 Value Value::mtimes(const Value& a, const Value& b) {
   // Scalar multiplication cases
@@ -34,13 +89,19 @@ Value Value::mtimes(const Value& a, const Value& b) {
   size_t k = a.dims().cols();
   size_t n = b.dims().cols();
 
+  Array result(Dims(m, n), ClassID::Double);
+  if (m * k * n >= 65536 && backend::isAutoGpuEnabled()) {
+    if (backend::parallelMatMul(a.asArray().dataDouble(), b.asArray().dataDouble(),
+                                result.mutableDataDouble(), m, k, n)) {
+      return Value(result);
+    }
+  }
+
   // Zero-copy Eigen Map (Eigen and MATLAB both use column-major layout!)
   Eigen::Map<const Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor>>
       matA(a.asArray().dataDouble(), m, k);
   Eigen::Map<const Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor>>
       matB(b.asArray().dataDouble(), k, n);
-
-  Array result(Dims(m, n), ClassID::Double);
   Eigen::Map<Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor>>
       matRes(result.mutableDataDouble(), m, n);
 
@@ -49,97 +110,31 @@ Value Value::mtimes(const Value& a, const Value& b) {
 }
 
 Value Value::plus(const Value& a, const Value& b) {
-  // Scalar expansion or identical dimensions
-  if (a.isScalar()) {
-    double s = a.toDouble();
-    Array res(b.dims(), ClassID::Double);
-    for (size_t i = 0; i < b.numel(); ++i) {
-      res.setScalar(i, s + b.asArray().getScalar(i));
-    }
-    return Value(res);
-  }
-  if (b.isScalar()) {
-    double s = b.toDouble();
-    Array res(a.dims(), ClassID::Double);
-    for (size_t i = 0; i < a.numel(); ++i) {
-      res.setScalar(i, a.asArray().getScalar(i) + s);
-    }
-    return Value(res);
-  }
-  if (a.dims() != b.dims()) {
-    throw std::runtime_error("Matrix dimensions must agree for addition.");
-  }
-  Array res(a.dims(), ClassID::Double);
-  for (size_t i = 0; i < a.numel(); ++i) {
-    res.setScalar(i, a.asArray().getScalar(i) + b.asArray().getScalar(i));
-  }
-  return Value(res);
+  return broadcastElementwise(a, b, [](double x, double y) { return x + y; },
+                              "Matrix dimensions must agree for addition.");
 }
 
 Value Value::minus(const Value& a, const Value& b) {
-  if (a.isScalar()) {
-    double s = a.toDouble();
-    Array res(b.dims(), ClassID::Double);
-    for (size_t i = 0; i < b.numel(); ++i) {
-      res.setScalar(i, s - b.asArray().getScalar(i));
-    }
-    return Value(res);
-  }
-  if (b.isScalar()) {
-    double s = b.toDouble();
-    Array res(a.dims(), ClassID::Double);
-    for (size_t i = 0; i < a.numel(); ++i) {
-      res.setScalar(i, a.asArray().getScalar(i) - s);
-    }
-    return Value(res);
-  }
-  if (a.dims() != b.dims()) {
-    throw std::runtime_error("Matrix dimensions must agree for subtraction.");
-  }
-  Array res(a.dims(), ClassID::Double);
-  for (size_t i = 0; i < a.numel(); ++i) {
-    res.setScalar(i, a.asArray().getScalar(i) - b.asArray().getScalar(i));
-  }
-  return Value(res);
+  return broadcastElementwise(a, b, [](double x, double y) { return x - y; },
+                              "Matrix dimensions must agree for subtraction.");
 }
 
 Value Value::times(const Value& a, const Value& b) {
   if (a.isScalar() || b.isScalar()) return mtimes(a, b);
-  if (a.dims() != b.dims()) {
-    throw std::runtime_error("Matrix dimensions must agree for .* elementwise multiplication.");
+  if (a.dims() == b.dims() && a.numel() >= 65536 && backend::isAutoGpuEnabled()) {
+    Array res(a.dims(), ClassID::Double);
+    if (backend::parallelElementwiseMul(a.asArray().dataDouble(), b.asArray().dataDouble(),
+                                        res.mutableDataDouble(), a.numel())) {
+      return Value(res);
+    }
   }
-  Array res(a.dims(), ClassID::Double);
-  for (size_t i = 0; i < a.numel(); ++i) {
-    res.setScalar(i, a.asArray().getScalar(i) * b.asArray().getScalar(i));
-  }
-  return Value(res);
+  return broadcastElementwise(a, b, [](double x, double y) { return x * y; },
+                              "Matrix dimensions must agree for .* elementwise multiplication.");
 }
 
 Value Value::rdivide(const Value& a, const Value& b) {
-  if (b.isScalar()) {
-    double s = b.toDouble();
-    Array res(a.dims(), ClassID::Double);
-    for (size_t i = 0; i < a.numel(); ++i) {
-      res.setScalar(i, a.asArray().getScalar(i) / s);
-    }
-    return Value(res);
-  }
-  if (a.isScalar()) {
-    double s = a.toDouble();
-    Array res(b.dims(), ClassID::Double);
-    for (size_t i = 0; i < b.numel(); ++i) {
-      res.setScalar(i, s / b.asArray().getScalar(i));
-    }
-    return Value(res);
-  }
-  if (a.dims() != b.dims()) {
-    throw std::runtime_error("Matrix dimensions must agree for ./ elementwise division.");
-  }
-  Array res(a.dims(), ClassID::Double);
-  for (size_t i = 0; i < a.numel(); ++i) {
-    res.setScalar(i, a.asArray().getScalar(i) / b.asArray().getScalar(i));
-  }
-  return Value(res);
+  return broadcastElementwise(a, b, [](double x, double y) { return x / y; },
+                              "Matrix dimensions must agree for ./ elementwise division.");
 }
 
 Value Value::power(const Value& a, const Value& b) {

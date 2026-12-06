@@ -22,6 +22,15 @@ struct StoredEquation {
   std::string rawDefinition;
 };
 
+struct HelpSummary {
+  std::string name;
+  std::string category;
+  std::string brief;
+  std::string signature;
+  std::string details;
+  std::string example;
+};
+
 struct EvalResult {
   bool ok = true;
   std::string output;
@@ -78,6 +87,10 @@ public:
   // Precision formatting
   FormatPrecision getFormatPrecision() const { return formatPrecision_; }
   void setFormatPrecision(FormatPrecision p) { formatPrecision_ = p; }
+
+  // Interactive Help & Regex Function Catalog
+  static std::vector<HelpSummary> getHelpCatalog();
+  static std::vector<HelpSummary> searchHelpRegex(const std::string& pattern);
 
 private:
   EvalResult evalStatement(std::string stmt);

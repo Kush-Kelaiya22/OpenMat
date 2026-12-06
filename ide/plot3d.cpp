@@ -1064,7 +1064,7 @@ void Plot3D::render(const char* title, bool* p_open) {
     needRedock_ = false;
   }
 
-  ImGui::Begin(title, p_open);
+  ImGui::Begin(title, p_open, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
   if (!hasData()) {
     ImGui::TextDisabled("No 3D data loaded. Type 'surf(peaks)' or 'plot3(x, y, z)' in Command Window.");

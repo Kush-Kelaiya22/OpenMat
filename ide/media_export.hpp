@@ -8,6 +8,9 @@
 
 namespace openmat::ide {
 
+// 0. Check if FFmpeg CLI is available on system PATH
+bool isFfmpegAvailable();
+
 // 1. Capture screen rectangle from current OpenGL framebuffer and save to image (PNG, BMP)
 bool saveFramebufferToImage(const std::string& filepath,
                            float screenX, float screenY,

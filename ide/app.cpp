@@ -117,6 +117,7 @@ App::App() {
 void App::init() {
   fontManager_.updateFontIfNeeded();
   settings_.applyTheme(UITheme::DarkMode, &editor_, &plot2d_, &plot3d_);
+  settings_.loadSettings(fontManager_, editor_, plot2d_, plot3d_);
 }
 
 void App::processKeyboardShortcuts() {
@@ -311,6 +312,11 @@ void App::drawFrame() {
     drawHelpModal();
   }
 
+  // MATLAB-like Function Browser & Help Navigation Window
+  if (showFunctionBrowser_) {
+    drawFunctionBrowser();
+  }
+
   // File Operations Modals
   if (showOpenFileModal_) {
     drawOpenFileModal();
@@ -335,6 +341,100 @@ void App::drawFrame() {
   if (showDeleteConfirmModal_) {
     drawDeleteConfirmModal();
   }
+}
+
+void App::drawFunctionBrowser() {
+  ImGui::SetNextWindowSize(ImVec2(760, 520), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSizeConstraints(ImVec2(500.0f, 340.0f), ImVec2(1920.0f, 1080.0f));
+  if (ImGui::Begin("Function Browser & Help (doc)", &showFunctionBrowser_)) {
+    ImGui::SetNextItemWidth(260.0f);
+    ImGui::InputTextWithHint("##FnSearch", "Search functions (regex supported)...", fnSearchBuf_, sizeof(fnSearchBuf_));
+    ImGui::SameLine();
+
+    static const char* categories[] = {
+      "All", "2D & 3D Visualization", "Linear Algebra & Solvers",
+      "Vector & Matrix", "Math & Statistics", "Strings & Regex",
+      "Workspace & Persistence", "System & Timing"
+    };
+    int catIdx = 0;
+    for (int i = 0; i < 8; ++i) {
+      if (selectedCategory_ == categories[i]) { catIdx = i; break; }
+    }
+    ImGui::SetNextItemWidth(190.0f);
+    if (ImGui::Combo("Category", &catIdx, categories, 8)) {
+      selectedCategory_ = categories[catIdx];
+      selectedHelpIdx_ = 0;
+    }
+
+    ImGui::Separator();
+
+    auto allMatches = Session::searchHelpRegex(fnSearchBuf_);
+    std::vector<HelpSummary> filtered;
+    for (const auto& item : allMatches) {
+      if (selectedCategory_ == "All" || item.category == selectedCategory_) {
+        filtered.push_back(item);
+      }
+    }
+    if (selectedHelpIdx_ >= static_cast<int>(filtered.size())) {
+      selectedHelpIdx_ = 0;
+    }
+
+    float availH = ImGui::GetContentRegionAvail().y;
+    if (availH < 120.0f) availH = 120.0f;
+
+    ImGui::BeginChild("FnListPane", ImVec2(220.0f, availH), ImGuiChildFlags_Borders);
+    for (int i = 0; i < static_cast<int>(filtered.size()); ++i) {
+      bool sel = (i == selectedHelpIdx_);
+      if (ImGui::Selectable(filtered[i].name.c_str(), sel)) {
+        selectedHelpIdx_ = i;
+      }
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", filtered[i].brief.c_str());
+      }
+    }
+    ImGui::EndChild();
+
+    ImGui::SameLine();
+
+    ImGui::BeginChild("FnDetailPane", ImVec2(0.0f, availH), ImGuiChildFlags_Borders);
+    if (!filtered.empty()) {
+      const auto& cur = filtered[selectedHelpIdx_];
+      ImGui::TextColored(ImVec4(0.25f, 0.72f, 1.0f, 1.0f), "%s", cur.name.c_str());
+      ImGui::SameLine();
+      ImGui::TextDisabled("[%s]", cur.category.c_str());
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      ImGui::TextWrapped("%s", cur.brief.c_str());
+      ImGui::Spacing();
+
+      if (!cur.signature.empty()) {
+        ImGui::TextDisabled("Syntax:");
+        ImGui::TextWrapped("  %s", cur.signature.c_str());
+        ImGui::Spacing();
+      }
+
+      if (!cur.details.empty()) {
+        ImGui::TextDisabled("Description:");
+        ImGui::TextWrapped("%s", cur.details.c_str());
+        ImGui::Spacing();
+      }
+
+      if (!cur.example.empty()) {
+        ImGui::TextDisabled("Example:");
+        ImGui::TextWrapped("  >> %s", cur.example.c_str());
+        ImGui::Spacing();
+        if (ImGui::Button("Run Example")) {
+          terminal_.printCommand(cur.example);
+          executeCommandLine(cur.example);
+        }
+      }
+    } else {
+      ImGui::TextDisabled("No matching functions found.");
+    }
+    ImGui::EndChild();
+  }
+  ImGui::End();
 }
 
 void App::drawHelpModal() {
@@ -412,7 +512,8 @@ void App::drawDockspace() {
   ImGuiWindowFlags host_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
                                 ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                                 ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus |
-                                ImGuiWindowFlags_MenuBar;
+                                ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoScrollbar |
+                                ImGuiWindowFlags_NoScrollWithMouse;
 
   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -604,6 +705,9 @@ void App::drawToolstrip() {
     }
 
     if (ImGui::BeginMenu("HELP")) {
+      if (ImGui::MenuItem("Function Browser (doc)")) {
+        showFunctionBrowser_ = true;
+      }
       if (ImGui::MenuItem("Keyboard Shortcuts", "F1")) {
         showHelpModal_ = true;
       }
@@ -672,6 +776,7 @@ void App::drawMatlabRibbon() {
         statusText_ = "Workspace cleared";
       }
       if (toolbarButton("Preferences", false, "Open Preferences & Settings (Ctrl+,)")) showSettings_ = true;
+      if (toolbarButton("Functions (doc)", false, "Open MATLAB Function Browser & Regex Help")) showFunctionBrowser_ = true;
     } else if (ribbonTab_ == 1) {
       if (toolbarButton(figure2dOpen_ ? "Hide 2D Plot" : "Show 2D Plot", true)) figure2dOpen_ = !figure2dOpen_;
       if (toolbarButton(figure3dOpen_ ? "Hide 3D View" : "Show 3D View")) figure3dOpen_ = !figure3dOpen_;
@@ -1401,6 +1506,9 @@ void App::drawCurrentFolder() {
   if (toolbarButton("+ Folder")) {
     showNewFolderModal_ = true;
   }
+  if (toolbarButton("User Scripts", false, "Open User Documents/OpenMat/scripts folder")) {
+    changeCurrentFolder(SettingsPanel::getUserScriptsDir());
+  }
 
   // 3. Search Filter Bar
   ImGui::SetNextItemWidth(-1.0f);
@@ -1627,9 +1735,20 @@ void App::drawHistory() {
 void App::executeCommandLine(const std::string& line) {
   if (line.empty()) return;
 
-  // Check for saveas(...) or exportgraphics(...)
+  // Check for 'doc' command to open MATLAB-style Function Browser
   std::string trimmed = line;
   trimmed.erase(0, trimmed.find_first_not_of(" \t\r\n"));
+  if (trimmed == "doc" || trimmed.rfind("doc ", 0) == 0) {
+    showFunctionBrowser_ = true;
+    if (trimmed.size() > 4) {
+      std::string q = trim(trimmed.substr(4));
+      std::strncpy(fnSearchBuf_, q.c_str(), sizeof(fnSearchBuf_) - 1);
+      fnSearchBuf_[sizeof(fnSearchBuf_) - 1] = '\0';
+    }
+    return;
+  }
+
+  // Check for saveas(...) or exportgraphics(...)
   if (trimmed.starts_with("saveas(") || trimmed.starts_with("exportgraphics(")) {
     size_t q1 = trimmed.find_first_of("'\"");
     size_t q2 = (q1 != std::string::npos) ? trimmed.find_first_of("'\"", q1 + 1) : std::string::npos;

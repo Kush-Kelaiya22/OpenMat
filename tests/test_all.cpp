@@ -582,4 +582,75 @@ TEST(OpenMatSession, PlotMetadataCommands) {
   EXPECT_EQ(events[4].second, "equal");
 }
 
+TEST(OpenMatSession, RegexFunctionsAndCatalogSearch) {
+  Session s;
+
+  auto r1 = s.eval("idx = regexp('OpenMat 2026 v2', '[0-9]+');");
+  EXPECT_TRUE(r1.ok) << r1.output;
+  Value idx = s.getVariable("idx");
+  ASSERT_EQ(idx.numel(), 2u);
+  EXPECT_DOUBLE_EQ(idx.asArray().getScalar(0), 9.0);
+  EXPECT_DOUBLE_EQ(idx.asArray().getScalar(1), 15.0);
+
+  auto r2 = s.eval("idx2 = regexpi('OpenMat', 'mat');");
+  EXPECT_TRUE(r2.ok) << r2.output;
+  EXPECT_DOUBLE_EQ(s.getVariable("idx2").toDouble(), 5.0);
+
+  auto r3 = s.eval("rep = regexprep('a1 b2 c3', '[0-9]+', '#');");
+  EXPECT_TRUE(r3.ok) << r3.output;
+  EXPECT_EQ(s.getVariable("rep").classId(), ClassID::Char);
+
+  auto catMatches = Session::searchHelpRegex("^reg.*");
+  EXPECT_GE(catMatches.size(), 3u);
+}
+
+TEST(OpenMatSession, VectorMultiplicationAndMatlabFunctions) {
+  Session s;
+
+  // Inner product (1x3 * 3x1) and outer product (3x1 * 1x2)
+  EXPECT_TRUE(s.eval("u = [1; 2; 3]; v = [4, 5]; O = u * v;").ok);
+  Value O = s.getVariable("O");
+  EXPECT_EQ(O.dims().rows(), 3u);
+  EXPECT_EQ(O.dims().cols(), 2u);
+  EXPECT_DOUBLE_EQ(O.asArray().get(2, 1), 15.0);
+
+  // Implicit expansion: [1; 2] .* [10, 20] -> 2x2
+  EXPECT_TRUE(s.eval("B = [1; 2] .* [10, 20];").ok);
+  Value B = s.getVariable("B");
+  EXPECT_EQ(B.dims().rows(), 2u);
+  EXPECT_EQ(B.dims().cols(), 2u);
+  EXPECT_DOUBLE_EQ(B.asArray().get(1, 1), 40.0);
+
+  // outer, kron, diag, trace, eig, svd, std, median, sort, strcmp
+  EXPECT_TRUE(s.eval("K = kron(eye(2), [1, 2; 3, 4]); tr = trace(K);").ok);
+  EXPECT_DOUBLE_EQ(s.getVariable("tr").toDouble(), 10.0);
+
+  EXPECT_TRUE(s.eval("ev = eig([2, 1; 1, 2]); sv = svd([3, 0; 0, 4]);").ok);
+  EXPECT_EQ(s.getVariable("ev").numel(), 2u);
+  EXPECT_NEAR(s.getVariable("sv").asArray().getScalar(0), 4.0, 1e-9);
+
+  EXPECT_TRUE(s.eval("med = median([5, 1, 9, 3]); sd = std([2, 4, 4, 4, 5, 5, 7, 9]);").ok);
+  EXPECT_DOUBLE_EQ(s.getVariable("med").toDouble(), 4.0);
+  EXPECT_NEAR(s.getVariable("sd").toDouble(), 2.138089935299395, 1e-6);
+
+  EXPECT_TRUE(s.eval("eqStr = strcmp(upper('abc'), 'ABC');").ok);
+  EXPECT_DOUBLE_EQ(s.getVariable("eqStr").toDouble(), 1.0);
+}
+
+TEST(OpenMatBackend, ParallelMatMulAndElementwise) {
+  const size_t N = 64;
+  std::vector<double> A(N * N, 1.0), B(N * N, 2.0), C(N * N, 0.0);
+  EXPECT_TRUE(backend::parallelMatMul(A.data(), B.data(), C.data(), N, N, N));
+  EXPECT_NEAR(C[0], static_cast<double>(N) * 2.0, 1e-9);
+  EXPECT_NEAR(C[N * N - 1], static_cast<double>(N) * 2.0, 1e-9);
+
+  std::vector<double> E(100, 0.0);
+  EXPECT_TRUE(backend::parallelElementwiseMul(A.data(), B.data(), E.data(), 100));
+  EXPECT_DOUBLE_EQ(E[50], 2.0);
+
+  double dp = backend::parallelDot(A.data(), B.data(), 100);
+  EXPECT_DOUBLE_EQ(dp, 200.0);
+}
+
+
 

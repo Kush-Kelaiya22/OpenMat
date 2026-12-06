@@ -92,8 +92,40 @@ bool saveFramebufferToImage(const std::string& filepath,
   }
 }
 
+bool isFfmpegAvailable() {
+  static int cached = -1;
+  if (cached == -1) {
+#ifdef _WIN32
+    cached = (std::system("ffmpeg -version >nul 2>&1") == 0) ? 1 : 0;
+#else
+    cached = (std::system("ffmpeg -version >/dev/null 2>&1") == 0) ? 1 : 0;
+#endif
+  }
+  return cached == 1;
+}
+
 bool saveRgbaToPng(const std::string& filepath, int width, int height, const uint8_t* rgbaData) {
   if (width <= 0 || height <= 0 || !rgbaData) return false;
+  if (isFfmpegAvailable()) {
+    std::ostringstream cmd;
+    cmd << "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s "
+        << width << "x" << height << " -i - \"" << filepath << "\"";
+#ifdef _WIN32
+    FILE* pipe = _popen(cmd.str().c_str(), "wb");
+#else
+    FILE* pipe = popen(cmd.str().c_str(), "w");
+#endif
+    if (pipe) {
+      size_t bytes = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
+      size_t written = std::fwrite(rgbaData, 1, bytes, pipe);
+#ifdef _WIN32
+      int rc = _pclose(pipe);
+#else
+      int rc = pclose(pipe);
+#endif
+      if (written == bytes && rc == 0) return true;
+    }
+  }
   return stbi_write_png(filepath.c_str(), width, height, 4, rgbaData, width * 4) != 0;
 }
 
@@ -368,6 +400,8 @@ struct VideoWriter::Impl {
   bool isMp4 = false;
 
   AviVideoWriter aviWriter;
+  FILE* ffmpegPipe = nullptr;
+  bool usingFfmpeg = false;
 
 #ifdef _WIN32
   IMFSinkWriter* sinkWriter = nullptr;
@@ -387,6 +421,28 @@ struct VideoWriter::Impl {
 
     std::string lower = path;
     std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+
+    if (isFfmpegAvailable() && (lower.ends_with(".mp4") || lower.ends_with(".mkv") || lower.ends_with(".mov"))) {
+      int ew = std::max(16, (w / 2) * 2);
+      int eh = std::max(16, (h / 2) * 2);
+      std::ostringstream cmd;
+      cmd << "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s "
+          << w << "x" << h << " -r " << fps
+          << " -i - -vf \"scale=" << ew << ":" << eh << "\" "
+          << "-c:v libx264 -pix_fmt yuv420p -crf 18 -preset fast -movflags +faststart \""
+          << path << "\"";
+#ifdef _WIN32
+      ffmpegPipe = _popen(cmd.str().c_str(), "wb");
+#else
+      ffmpegPipe = popen(cmd.str().c_str(), "w");
+#endif
+      if (ffmpegPipe) {
+        usingFfmpeg = true;
+        isMp4 = true;
+        isOpen = true;
+        return true;
+      }
+    }
 
 #ifdef _WIN32
     if (lower.ends_with(".mp4") || !lower.ends_with(".avi")) {
@@ -461,6 +517,16 @@ struct VideoWriter::Impl {
 
   bool addFrame(const uint8_t* rgbaData) {
     if (!isOpen) return false;
+
+    if (usingFfmpeg && ffmpegPipe) {
+      size_t bytes = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
+      size_t written = std::fwrite(rgbaData, 1, bytes, ffmpegPipe);
+      if (written == bytes) {
+        frameCount++;
+        return true;
+      }
+      return false;
+    }
 
 #ifdef _WIN32
     if (isMp4 && sinkWriter) {
@@ -558,6 +624,18 @@ struct VideoWriter::Impl {
   bool close() {
     if (!isOpen) return false;
     isOpen = false;
+
+    if (usingFfmpeg && ffmpegPipe) {
+#ifdef _WIN32
+      int rc = _pclose(ffmpegPipe);
+#else
+      int rc = pclose(ffmpegPipe);
+#endif
+      ffmpegPipe = nullptr;
+      usingFfmpeg = false;
+      isMp4 = false;
+      return rc == 0;
+    }
 
 #ifdef _WIN32
     if (isMp4 && sinkWriter) {

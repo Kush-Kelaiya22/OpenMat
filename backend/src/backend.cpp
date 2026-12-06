@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <vector>
 #include <algorithm>
+#include <thread>
+#include <numeric>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -108,6 +110,155 @@ CudaDriver& getCudaDriver() {
   static CudaDriver driver;
   driver.ensureInit();
   return driver;
+}
+
+// -----------------------------------------------------------------------------
+// Dynamic OpenCL 1.2+ Loader (Zero SDK dependency, works on NVIDIA/AMD/Intel)
+// -----------------------------------------------------------------------------
+typedef int32_t cl_int;
+typedef uint32_t cl_uint;
+typedef uint64_t cl_ulong;
+typedef void* cl_platform_id;
+typedef void* cl_device_id;
+typedef void* cl_context;
+typedef void* cl_command_queue;
+typedef void* cl_mem;
+typedef void* cl_program;
+typedef void* cl_kernel;
+typedef void* cl_event;
+
+#define CL_DEVICE_TYPE_GPU (1 << 2)
+#define CL_MEM_READ_ONLY (1 << 2)
+#define CL_MEM_WRITE_ONLY (1 << 1)
+#define CL_MEM_COPY_HOST_PTR (1 << 5)
+
+typedef cl_int (__stdcall *clGetPlatformIDs_t)(cl_uint, cl_platform_id*, cl_uint*);
+typedef cl_int (__stdcall *clGetDeviceIDs_t)(cl_platform_id, cl_ulong, cl_uint, cl_device_id*, cl_uint*);
+typedef cl_context (__stdcall *clCreateContext_t)(const intptr_t*, cl_uint, const cl_device_id*, void*, void*, cl_int*);
+typedef cl_command_queue (__stdcall *clCreateCommandQueue_t)(cl_context, cl_device_id, cl_ulong, cl_int*);
+typedef cl_mem (__stdcall *clCreateBuffer_t)(cl_context, cl_ulong, size_t, void*, cl_int*);
+typedef cl_program (__stdcall *clCreateProgramWithSource_t)(cl_context, cl_uint, const char**, const size_t*, cl_int*);
+typedef cl_int (__stdcall *clBuildProgram_t)(cl_program, cl_uint, const cl_device_id*, const char*, void*, void*);
+typedef cl_kernel (__stdcall *clCreateKernel_t)(cl_program, const char*, cl_int*);
+typedef cl_int (__stdcall *clSetKernelArg_t)(cl_kernel, cl_uint, size_t, const void*);
+typedef cl_int (__stdcall *clEnqueueNDRangeKernel_t)(cl_command_queue, cl_kernel, cl_uint, const size_t*, const size_t*, const size_t*, cl_uint, const cl_event*, cl_event*);
+typedef cl_int (__stdcall *clEnqueueReadBuffer_t)(cl_command_queue, cl_mem, cl_uint, size_t, size_t, void*, cl_uint, const cl_event*, cl_event*);
+typedef cl_int (__stdcall *clFinish_t)(cl_command_queue);
+typedef cl_int (__stdcall *clReleaseMemObject_t)(cl_mem);
+
+struct OpenClDriver {
+  HMODULE handle = nullptr;
+  bool initialized = false;
+  bool available = false;
+  bool kernelsReady = false;
+  cl_device_id device = nullptr;
+  cl_context context = nullptr;
+  cl_command_queue queue = nullptr;
+  cl_program program = nullptr;
+  cl_kernel matmulKernel = nullptr;
+  cl_kernel elemMulKernel = nullptr;
+
+  clGetPlatformIDs_t clGetPlatformIDs = nullptr;
+  clGetDeviceIDs_t clGetDeviceIDs = nullptr;
+  clCreateContext_t clCreateContext = nullptr;
+  clCreateCommandQueue_t clCreateCommandQueue = nullptr;
+  clCreateBuffer_t clCreateBuffer = nullptr;
+  clCreateProgramWithSource_t clCreateProgramWithSource = nullptr;
+  clBuildProgram_t clBuildProgram = nullptr;
+  clCreateKernel_t clCreateKernel = nullptr;
+  clSetKernelArg_t clSetKernelArg = nullptr;
+  clEnqueueNDRangeKernel_t clEnqueueNDRangeKernel = nullptr;
+  clEnqueueReadBuffer_t clEnqueueReadBuffer = nullptr;
+  clFinish_t clFinish = nullptr;
+  clReleaseMemObject_t clReleaseMemObject = nullptr;
+
+  void ensureInit() {
+    if (initialized) return;
+    initialized = true;
+    handle = LoadLibraryA("OpenCL.dll");
+    if (!handle) return;
+
+    clGetPlatformIDs = (clGetPlatformIDs_t)GetProcAddress(handle, "clGetPlatformIDs");
+    clGetDeviceIDs = (clGetDeviceIDs_t)GetProcAddress(handle, "clGetDeviceIDs");
+    clCreateContext = (clCreateContext_t)GetProcAddress(handle, "clCreateContext");
+    clCreateCommandQueue = (clCreateCommandQueue_t)GetProcAddress(handle, "clCreateCommandQueue");
+    clCreateBuffer = (clCreateBuffer_t)GetProcAddress(handle, "clCreateBuffer");
+    clCreateProgramWithSource = (clCreateProgramWithSource_t)GetProcAddress(handle, "clCreateProgramWithSource");
+    clBuildProgram = (clBuildProgram_t)GetProcAddress(handle, "clBuildProgram");
+    clCreateKernel = (clCreateKernel_t)GetProcAddress(handle, "clCreateKernel");
+    clSetKernelArg = (clSetKernelArg_t)GetProcAddress(handle, "clSetKernelArg");
+    clEnqueueNDRangeKernel = (clEnqueueNDRangeKernel_t)GetProcAddress(handle, "clEnqueueNDRangeKernel");
+    clEnqueueReadBuffer = (clEnqueueReadBuffer_t)GetProcAddress(handle, "clEnqueueReadBuffer");
+    clFinish = (clFinish_t)GetProcAddress(handle, "clFinish");
+    clReleaseMemObject = (clReleaseMemObject_t)GetProcAddress(handle, "clReleaseMemObject");
+
+    if (!clGetPlatformIDs || !clGetDeviceIDs || !clCreateContext || !clCreateCommandQueue ||
+        !clCreateBuffer || !clCreateProgramWithSource || !clBuildProgram || !clCreateKernel ||
+        !clSetKernelArg || !clEnqueueNDRangeKernel || !clEnqueueReadBuffer || !clFinish || !clReleaseMemObject) {
+      return;
+    }
+
+    cl_platform_id platforms[8] = {};
+    cl_uint numPlat = 0;
+    if (clGetPlatformIDs(8, platforms, &numPlat) != 0 || numPlat == 0) return;
+
+    for (cl_uint p = 0; p < numPlat; ++p) {
+      cl_uint numDev = 0;
+      if (clGetDeviceIDs(platforms[p], CL_DEVICE_TYPE_GPU, 1, &device, &numDev) == 0 && numDev > 0) {
+        break;
+      }
+      device = nullptr;
+    }
+    if (!device) return;
+
+    cl_int err = 0;
+    context = clCreateContext(nullptr, 1, &device, nullptr, nullptr, &err);
+    if (err != 0 || !context) return;
+
+    queue = clCreateCommandQueue(context, device, 0, &err);
+    if (err != 0 || !queue) return;
+
+    available = true;
+
+    const char* src = R"CL(
+      #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+      __kernel void matmul_colmajor(__global const double* A, __global const double* B, __global double* C,
+                                    const uint m, const uint k, const uint n) {
+        uint row = get_global_id(0);
+        uint col = get_global_id(1);
+        if (row < m && col < n) {
+          double sum = 0.0;
+          for (uint i = 0; i < k; ++i) {
+            sum += A[i * m + row] * B[col * k + i];
+          }
+          C[col * m + row] = sum;
+        }
+      }
+      __kernel void elem_mul(__global const double* A, __global const double* B, __global double* C, const uint count) {
+        uint idx = get_global_id(0);
+        if (idx < count) {
+          C[idx] = A[idx] * B[idx];
+        }
+      }
+    )CL";
+
+    program = clCreateProgramWithSource(context, 1, &src, nullptr, &err);
+    if (err == 0 && program) {
+      if (clBuildProgram(program, 1, &device, nullptr, nullptr, nullptr) == 0) {
+        matmulKernel = clCreateKernel(program, "matmul_colmajor", &err);
+        elemMulKernel = clCreateKernel(program, "elem_mul", &err);
+        if (matmulKernel && elemMulKernel) {
+          kernelsReady = true;
+        }
+      }
+    }
+  }
+};
+
+OpenClDriver& getOpenClDriver() {
+  static OpenClDriver cl;
+  cl.ensureInit();
+  return cl;
 }
 
 // -----------------------------------------------------------------------------
@@ -221,12 +372,156 @@ bool isCudaAvailable() {
   return getCudaDriver().available;
 }
 
+bool isOpenClAvailable() {
+  return getOpenClDriver().available;
+}
+
 bool shouldOffloadToGpu(size_t elements) {
-  return g_autoGpuEnabled && (isCudaAvailable() || isDgpuAvailable()) && (elements >= 65536);
+  return g_autoGpuEnabled && (isCudaAvailable() || isOpenClAvailable() || isDgpuAvailable()) && (elements >= 65536);
+}
+
+bool parallelMatMul(const double* A, const double* B, double* C, size_t m, size_t k, size_t n) {
+  if (!A || !B || !C || m == 0 || k == 0 || n == 0) return false;
+  size_t ops = m * k * n;
+
+  // 1. OpenCL GPU Path for large matrices
+  if (g_autoGpuEnabled && ops >= 65536) {
+    auto& cl = getOpenClDriver();
+    if (cl.kernelsReady) {
+      cl_int e1 = 0, e2 = 0, e3 = 0;
+      cl_mem bufA = cl.clCreateBuffer(cl.context, CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR, m * k * sizeof(double), const_cast<double*>(A), &e1);
+      cl_mem bufB = cl.clCreateBuffer(cl.context, CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR, k * n * sizeof(double), const_cast<double*>(B), &e2);
+      cl_mem bufC = cl.clCreateBuffer(cl.context, CL_MEM_WRITE_ONLY, m * n * sizeof(double), nullptr, &e3);
+      if (e1 == 0 && e2 == 0 && e3 == 0 && bufA && bufB && bufC) {
+        cl_uint mu = static_cast<cl_uint>(m), ku = static_cast<cl_uint>(k), nu = static_cast<cl_uint>(n);
+        cl.clSetKernelArg(cl.matmulKernel, 0, sizeof(cl_mem), &bufA);
+        cl.clSetKernelArg(cl.matmulKernel, 1, sizeof(cl_mem), &bufB);
+        cl.clSetKernelArg(cl.matmulKernel, 2, sizeof(cl_mem), &bufC);
+        cl.clSetKernelArg(cl.matmulKernel, 3, sizeof(cl_uint), &mu);
+        cl.clSetKernelArg(cl.matmulKernel, 4, sizeof(cl_uint), &ku);
+        cl.clSetKernelArg(cl.matmulKernel, 5, sizeof(cl_uint), &nu);
+
+        size_t global[2] = {m, n};
+        cl_int runErr = cl.clEnqueueNDRangeKernel(cl.queue, cl.matmulKernel, 2, nullptr, global, nullptr, 0, nullptr, nullptr);
+        if (runErr == 0) {
+          cl.clFinish(cl.queue);
+          cl.clEnqueueReadBuffer(cl.queue, bufC, 1, 0, m * n * sizeof(double), C, 0, nullptr, nullptr);
+          cl.clReleaseMemObject(bufA);
+          cl.clReleaseMemObject(bufB);
+          cl.clReleaseMemObject(bufC);
+          return true;
+        }
+      }
+      if (bufA) cl.clReleaseMemObject(bufA);
+      if (bufB) cl.clReleaseMemObject(bufB);
+      if (bufC) cl.clReleaseMemObject(bufC);
+    }
+  }
+
+  // 2. Multi-threaded CPU fallback
+  unsigned int numThreads = std::min<unsigned int>(std::max(1u, std::thread::hardware_concurrency()), static_cast<unsigned int>(n));
+  if (numThreads <= 1 || ops < 16384) {
+    for (size_t col = 0; col < n; ++col) {
+      for (size_t row = 0; row < m; ++row) {
+        double sum = 0.0;
+        for (size_t i = 0; i < k; ++i) {
+          sum += A[i * m + row] * B[col * k + i];
+        }
+        C[col * m + row] = sum;
+      }
+    }
+    return true;
+  }
+
+  std::vector<std::thread> workers;
+  workers.reserve(numThreads);
+  size_t colsPerThread = (n + numThreads - 1) / numThreads;
+  for (unsigned int t = 0; t < numThreads; ++t) {
+    size_t cStart = t * colsPerThread;
+    size_t cEnd = std::min(n, cStart + colsPerThread);
+    if (cStart >= cEnd) break;
+    workers.emplace_back([=]() {
+      for (size_t col = cStart; col < cEnd; ++col) {
+        for (size_t row = 0; row < m; ++row) {
+          double sum = 0.0;
+          for (size_t i = 0; i < k; ++i) {
+            sum += A[i * m + row] * B[col * k + i];
+          }
+          C[col * m + row] = sum;
+        }
+      }
+    });
+  }
+  for (auto& w : workers) w.join();
+  return true;
+}
+
+bool parallelElementwiseMul(const double* A, const double* B, double* C, size_t count) {
+  if (!A || !B || !C || count == 0) return false;
+
+  if (g_autoGpuEnabled && count >= 65536) {
+    auto& cl = getOpenClDriver();
+    if (cl.kernelsReady) {
+      cl_int e1 = 0, e2 = 0, e3 = 0;
+      cl_mem bufA = cl.clCreateBuffer(cl.context, CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR, count * sizeof(double), const_cast<double*>(A), &e1);
+      cl_mem bufB = cl.clCreateBuffer(cl.context, CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR, count * sizeof(double), const_cast<double*>(B), &e2);
+      cl_mem bufC = cl.clCreateBuffer(cl.context, CL_MEM_WRITE_ONLY, count * sizeof(double), nullptr, &e3);
+      if (e1 == 0 && e2 == 0 && e3 == 0 && bufA && bufB && bufC) {
+        cl_uint cnt = static_cast<cl_uint>(count);
+        cl.clSetKernelArg(cl.elemMulKernel, 0, sizeof(cl_mem), &bufA);
+        cl.clSetKernelArg(cl.elemMulKernel, 1, sizeof(cl_mem), &bufB);
+        cl.clSetKernelArg(cl.elemMulKernel, 2, sizeof(cl_mem), &bufC);
+        cl.clSetKernelArg(cl.elemMulKernel, 3, sizeof(cl_uint), &cnt);
+        size_t global = count;
+        if (cl.clEnqueueNDRangeKernel(cl.queue, cl.elemMulKernel, 1, nullptr, &global, nullptr, 0, nullptr, nullptr) == 0) {
+          cl.clFinish(cl.queue);
+          cl.clEnqueueReadBuffer(cl.queue, bufC, 1, 0, count * sizeof(double), C, 0, nullptr, nullptr);
+          cl.clReleaseMemObject(bufA);
+          cl.clReleaseMemObject(bufB);
+          cl.clReleaseMemObject(bufC);
+          return true;
+        }
+      }
+      if (bufA) cl.clReleaseMemObject(bufA);
+      if (bufB) cl.clReleaseMemObject(bufB);
+      if (bufC) cl.clReleaseMemObject(bufC);
+    }
+  }
+
+  for (size_t i = 0; i < count; ++i) {
+    C[i] = A[i] * B[i];
+  }
+  return true;
+}
+
+double parallelDot(const double* A, const double* B, size_t count) {
+  if (!A || !B || count == 0) return 0.0;
+  unsigned int numThreads = std::min<unsigned int>(std::max(1u, std::thread::hardware_concurrency()), 8u);
+  if (numThreads <= 1 || count < 65536) {
+    double sum = 0.0;
+    for (size_t i = 0; i < count; ++i) sum += A[i] * B[i];
+    return sum;
+  }
+  std::vector<double> partials(numThreads, 0.0);
+  std::vector<std::thread> workers;
+  size_t chunk = (count + numThreads - 1) / numThreads;
+  for (unsigned int t = 0; t < numThreads; ++t) {
+    size_t s = t * chunk;
+    size_t e = std::min(count, s + chunk);
+    if (s >= e) break;
+    workers.emplace_back([=, &partials]() {
+      double acc = 0.0;
+      for (size_t i = s; i < e; ++i) acc += A[i] * B[i];
+      partials[t] = acc;
+    });
+  }
+  for (auto& w : workers) w.join();
+  return std::accumulate(partials.begin(), partials.end(), 0.0);
 }
 
 DeviceInfo getDeviceInfo() {
   DeviceInfo info;
+  info.hasOpenCl = isOpenClAvailable();
   info.renderAccelerated = !g_renderGpuRenderer.empty();
   info.renderRenderer = g_renderGpuRenderer;
   info.renderVendor = g_renderGpuVendor;
@@ -416,7 +711,30 @@ bool isAutoGpuEnabled() { return g_autoGpuEnabled; }
 void setAutoGpuEnabled(bool enabled) { g_autoGpuEnabled = enabled; }
 bool isDgpuAvailable() { return false; }
 bool isCudaAvailable() { return false; }
+bool isOpenClAvailable() { return false; }
 bool shouldOffloadToGpu(size_t) { return false; }
+
+bool parallelMatMul(const double* A, const double* B, double* C, size_t m, size_t k, size_t n) {
+  for (size_t col = 0; col < n; ++col) {
+    for (size_t row = 0; row < m; ++row) {
+      double sum = 0.0;
+      for (size_t i = 0; i < k; ++i) sum += A[i * m + row] * B[col * k + i];
+      C[col * m + row] = sum;
+    }
+  }
+  return true;
+}
+
+bool parallelElementwiseMul(const double* A, const double* B, double* C, size_t count) {
+  for (size_t i = 0; i < count; ++i) C[i] = A[i] * B[i];
+  return true;
+}
+
+double parallelDot(const double* A, const double* B, size_t count) {
+  double sum = 0.0;
+  for (size_t i = 0; i < count; ++i) sum += A[i] * B[i];
+  return sum;
+}
 
 DeviceInfo getDeviceInfo() {
   DeviceInfo info;

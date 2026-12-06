@@ -44,24 +44,47 @@ target_link_libraries(openmat_ide_terminal PUBLIC
   openmat_core
 )
 
-# Module 4: 2D & 3D Visualization, Desmos Renderer, and H.264 MP4 Export
-add_library(openmat_ide_plots STATIC
-  plot2d.cpp
-  plot3d.cpp
+# Module 4A: Media Export (FFmpeg + Windows Media Foundation + PNG/BMP)
+add_library(openmat_ide_media STATIC
   media_export.cpp
 )
-target_include_directories(openmat_ide_plots PUBLIC
+target_include_directories(openmat_ide_media PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb
 )
-target_link_libraries(openmat_ide_plots PUBLIC
+target_link_libraries(openmat_ide_media PUBLIC
   imgui
-  implot
-  openmat_core
 )
 if(WIN32)
-  target_link_libraries(openmat_ide_plots PUBLIC mfplat mfreadwrite mfuuid ole32 shell32)
+  target_link_libraries(openmat_ide_media PUBLIC mfplat mfreadwrite mfuuid ole32 shell32)
 endif()
+
+# Module 4B: 2D Interactive Plot Engine
+add_library(openmat_ide_plot2d STATIC
+  plot2d.cpp
+)
+target_include_directories(openmat_ide_plot2d PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_link_libraries(openmat_ide_plot2d PUBLIC
+  imgui
+  implot
+  openmat_ide_media
+  openmat_core
+)
+
+# Module 4C: 3D Interactive Surface & Vector Engine
+add_library(openmat_ide_plot3d STATIC
+  plot3d.cpp
+)
+target_include_directories(openmat_ide_plot3d PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_link_libraries(openmat_ide_plot3d PUBLIC
+  imgui
+  openmat_ide_media
+  openmat_core
+)
 
 # Module 5: Settings, Theme Palettes & User Preferences
 add_library(openmat_ide_settings STATIC
@@ -75,7 +98,8 @@ target_link_libraries(openmat_ide_settings PUBLIC
   implot
   openmat_ide_common
   openmat_ide_editor
-  openmat_ide_plots
+  openmat_ide_plot2d
+  openmat_ide_plot3d
 )
 
 # Main Application Executable
@@ -94,7 +118,9 @@ target_link_libraries(openmat_ide PRIVATE
   openmat_ide_common
   openmat_ide_editor
   openmat_ide_terminal
-  openmat_ide_plots
+  openmat_ide_plot2d
+  openmat_ide_plot3d
+  openmat_ide_media
   openmat_ide_settings
   openmat_core
   imgui

@@ -18,7 +18,8 @@ if(OPENMAT_BUILD_IDE)
     ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb
   )
   target_link_libraries(test_plot2d_gui PRIVATE
-    openmat_ide_plots
+    openmat_ide_plot2d
+    openmat_ide_media
     openmat_ide_editor
     openmat_ide_common
     openmat_core
@@ -39,7 +40,8 @@ if(OPENMAT_BUILD_IDE)
     ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb
   )
   target_link_libraries(test_plot3d_gui PRIVATE
-    openmat_ide_plots
+    openmat_ide_plot3d
+    openmat_ide_media
     openmat_ide_common
     openmat_core
     imgui

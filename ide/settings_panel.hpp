@@ -25,6 +25,12 @@ public:
   UITheme currentTheme() const { return currentTheme_; }
   void applyTheme(UITheme theme, CodeEditor* editor = nullptr, Plot2D* plot2d = nullptr, Plot3D* plot3d = nullptr);
 
+  // User Folder Settings & Custom Scripts Persistence
+  static std::string getUserDataDir();
+  static std::string getUserScriptsDir();
+  bool saveSettings(const FontManager& fontMgr, const CodeEditor& editor, const Plot2D& plot2d, const Plot3D& plot3d) const;
+  bool loadSettings(FontManager& fontMgr, CodeEditor& editor, Plot2D& plot2d, Plot3D& plot3d);
+
 private:
   UITheme currentTheme_ = UITheme::DarkMode;
 };

@@ -20,6 +20,7 @@ enum class GpuClass {
 struct DeviceInfo {
   bool hasGpu = false;
   bool hasCuda = false;
+  bool hasOpenCl = false;
   bool isDiscrete = false;          // Dedicated VRAM >= 512 MB (e.g. RTX 4070, RX 7800, Arc A770)
   GpuClass gpuClass = GpuClass::CPU_ONLY;
   std::string gpuClassStr = "CPU";  // "dGPU", "iGPU", "CPU"
@@ -41,6 +42,19 @@ bool isDgpuAvailable();
 
 // Query whether CUDA is compiled in and accessible
 bool isCudaAvailable();
+
+// Query whether OpenCL runtime is dynamically available
+bool isOpenClAvailable();
+
+// Parallel matrix multiplication C[m x n] = A[m x k] * B[k x n] (column-major).
+// Uses OpenCL GPU if available and m*k*n >= 65536, else multi-threaded CPU / Eigen SIMD.
+bool parallelMatMul(const double* A, const double* B, double* C, size_t m, size_t k, size_t n);
+
+// Parallel elementwise multiplication C[i] = A[i] * B[i].
+bool parallelElementwiseMul(const double* A, const double* B, double* C, size_t count);
+
+// Parallel dot product.
+double parallelDot(const double* A, const double* B, size_t count);
 
 // Get active device info (matches MATLAB gpuDevice())
 DeviceInfo getDeviceInfo();

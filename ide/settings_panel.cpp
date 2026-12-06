@@ -3,6 +3,10 @@
 #include "implot.h"
 #include "openmat/backend.hpp"
 #include "openmat/session.hpp"
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <cstdlib>
 
 namespace openmat::ide {
 
@@ -335,11 +339,94 @@ void SettingsPanel::render(bool* p_open, FontManager& fontMgr, CodeEditor& edito
 
     ImGui::Spacing();
     ImGui::Separator();
+    if (ImGui::Button("Save Settings", ImVec2(120, 0))) {
+      saveSettings(fontMgr, editor, plot2d, plot3d);
+    }
+    ImGui::SameLine();
     if (ImGui::Button("Close", ImVec2(100, 0))) {
+      saveSettings(fontMgr, editor, plot2d, plot3d);
       *p_open = false;
     }
   }
   ImGui::End();
+}
+
+std::string SettingsPanel::getUserDataDir() {
+  std::filesystem::path base;
+#ifdef _WIN32
+  if (const char* up = std::getenv("USERPROFILE")) {
+    base = std::filesystem::path(up) / "Documents" / "OpenMat";
+  } else {
+    base = std::filesystem::current_path() / "OpenMatUser";
+  }
+#else
+  if (const char* hm = std::getenv("HOME")) {
+    base = std::filesystem::path(hm) / "OpenMat";
+  } else {
+    base = std::filesystem::current_path() / "OpenMatUser";
+  }
+#endif
+  std::error_code ec;
+  std::filesystem::create_directories(base, ec);
+  std::filesystem::create_directories(base / "scripts", ec);
+  return base.string();
+}
+
+std::string SettingsPanel::getUserScriptsDir() {
+  return (std::filesystem::path(getUserDataDir()) / "scripts").string();
+}
+
+bool SettingsPanel::saveSettings(const FontManager& fontMgr, const CodeEditor& editor,
+                                 const Plot2D& plot2d, const Plot3D& plot3d) const {
+  std::filesystem::path cfgPath = std::filesystem::path(getUserDataDir()) / "settings.ini";
+  std::ofstream out(cfgPath);
+  if (!out.is_open()) return false;
+
+  out << "theme=" << static_cast<int>(currentTheme_) << "\n";
+  out << "fontIndex=" << fontMgr.selectedFontIndex() << "\n";
+  out << "fontSize=" << fontMgr.fontSize() << "\n";
+  out << "uiScale=" << ImGui::GetIO().FontGlobalScale << "\n";
+  out << "showLineNumbers=" << (editor.showLineNumbers ? 1 : 0) << "\n";
+  out << "tabWidth=" << editor.tabWidth << "\n";
+  out << "grid2d=" << (plot2d.showGrid ? 1 : 0) << "\n";
+  out << "thickness2d=" << plot2d.defaultThickness << "\n";
+  out << "colormap3d=" << static_cast<int>(plot3d.colormap) << "\n";
+  out << "zScale3d=" << plot3d.zScale << "\n";
+  out << "alpha3d=" << plot3d.surfaceAlpha << "\n";
+  out << "autoGpu=" << (backend::isAutoGpuEnabled() ? 1 : 0) << "\n";
+  return out.good();
+}
+
+bool SettingsPanel::loadSettings(FontManager& fontMgr, CodeEditor& editor,
+                                 Plot2D& plot2d, Plot3D& plot3d) {
+  std::filesystem::path cfgPath = std::filesystem::path(getUserDataDir()) / "settings.ini";
+  std::ifstream in(cfgPath);
+  if (!in.is_open()) return false;
+
+  std::string line;
+  int themeVal = static_cast<int>(currentTheme_);
+  while (std::getline(in, line)) {
+    size_t eq = line.find('=');
+    if (eq == std::string::npos) continue;
+    std::string k = line.substr(0, eq);
+    std::string v = line.substr(eq + 1);
+    try {
+      if (k == "theme") themeVal = std::stoi(v);
+      else if (k == "fontIndex") fontMgr.setSelectedFont(std::stoi(v));
+      else if (k == "fontSize") fontMgr.setFontSize(std::stof(v));
+      else if (k == "uiScale") ImGui::GetIO().FontGlobalScale = std::stof(v);
+      else if (k == "showLineNumbers") { editor.showLineNumbers = (std::stoi(v) != 0); editor.setShowLineNumbers(editor.showLineNumbers); }
+      else if (k == "tabWidth") editor.tabWidth = std::stoi(v);
+      else if (k == "grid2d") plot2d.showGrid = (std::stoi(v) != 0);
+      else if (k == "thickness2d") plot2d.defaultThickness = std::stof(v);
+      else if (k == "colormap3d") plot3d.colormap = static_cast<Colormap>(std::stoi(v));
+      else if (k == "zScale3d") plot3d.zScale = std::stof(v);
+      else if (k == "alpha3d") plot3d.surfaceAlpha = std::stof(v);
+      else if (k == "autoGpu") backend::setAutoGpuEnabled(std::stoi(v) != 0);
+    } catch (...) {}
+  }
+  applyTheme(static_cast<UITheme>(themeVal), &editor, &plot2d, &plot3d);
+  return true;
 }
 
 } // namespace openmat::ide

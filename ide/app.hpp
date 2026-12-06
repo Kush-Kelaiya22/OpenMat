@@ -30,6 +30,7 @@ private:
   void drawCurrentFolder();
   void drawHistory();
   void drawHelpModal();
+  void drawFunctionBrowser();
   void processKeyboardShortcuts();
 
   // File & Folder Operations
@@ -74,6 +75,7 @@ private:
   bool firstLayout_ = true;
   bool showSettings_ = false;
   bool showHelpModal_ = false;
+  bool showFunctionBrowser_ = false;
   bool figure2dOpen_ = false; // Closed by default on launch
   bool figure3dOpen_ = false; // Closed by default on launch
 
@@ -107,6 +109,11 @@ private:
   char eqDomainBuf_[64] = "[-5, 5]";
   int ribbonTab_ = 0; // 0 = HOME, 1 = PLOTS, 2 = EQUATIONS
   std::string statusText_ = "Ready";
+
+  // Function Browser State
+  char fnSearchBuf_[128] = "";
+  int selectedHelpIdx_ = 0;
+  std::string selectedCategory_ = "All";
 };
 
 } // namespace openmat::ide
