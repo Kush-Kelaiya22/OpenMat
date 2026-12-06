@@ -75,17 +75,17 @@ int CommandTerminal::inputCallback(ImGuiInputTextCallbackData* data) {
 void CommandTerminal::render(const char* title, const std::function<void(const std::string&)>& onExecute) {
   ImGui::Begin(title);
 
-  // Terminal toolbar options with responsive layout
+  // Clean header bar with non-overlapping hint
   ImGui::Checkbox("Word Wrap", &wordWrap);
   wrapSameLine(calcButtonWidth("Clear"));
   if (ImGui::SmallButton("Clear")) {
     clear();
   }
-  const char* histHint = "| Up/Down: History";
-  float hintW = ImGui::CalcTextSize(histHint).x + 6.0f;
-  if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + hintW <=
-      ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) {
-    ImGui::SameLine();
+  const char* histHint = "Up/Down: History  |  clc: Clear";
+  float hintW = ImGui::CalcTextSize(histHint).x + 8.0f;
+  float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+  if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + hintW <= rightEdge) {
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - hintW + 4.0f);
     ImGui::TextDisabled("%s", histHint);
   }
 
