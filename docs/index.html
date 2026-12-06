@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OpenMat Documentation</title>
+  <title>OpenMat — Technical Documentation &amp; Reference</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,21 +15,24 @@
         <a href="https://github.com/Kush-Kelaiya22/OpenMat/releases">Releases</a>
         <a href="https://github.com/Kush-Kelaiya22/OpenMat/issues">Issues</a>
         <a href="https://github.com/Kush-Kelaiya22/OpenMat/blob/master/LICENSE">GPL-3.0</a>
+        <button id="themeToggle" class="theme-btn" type="button" title="Toggle Light/Dark reader theme">Dark</button>
       </nav>
     </div>
   </header>
 
   <div class="layout">
     <aside class="sidebar">
-      <div class="sidebar-title">Contents</div>
+      <div class="sidebar-title">Documentation</div>
       <ul>
         <li><a href="#overview">1. Overview</a></li>
-        <li><a href="#downloads">2. Downloads</a></li>
-        <li><a href="#quickstart">3. Quick Start</a></li>
-        <li><a href="#functions">4. Function Coverage</a></li>
-        <li><a href="#build">5. Build from Source</a></li>
-        <li><a href="#license">6. License (GPL-3.0)</a></li>
-        <li><a href="#ai-disclosure">7. AI Disclosure</a></li>
+        <li><a href="#architecture">2. Architecture</a></li>
+        <li><a href="#downloads">3. Downloads</a></li>
+        <li><a href="#quickstart">4. Quick Start</a></li>
+        <li><a href="#functions">5. Function Reference</a></li>
+        <li><a href="#shortcuts">6. Keyboard Shortcuts</a></li>
+        <li><a href="#build">7. Build from Source</a></li>
+        <li><a href="#license">8. License (GPL-3.0)</a></li>
+        <li><a href="#ai-disclosure">9. AI Disclosure</a></li>
       </ul>
     </aside>
 
@@ -37,19 +40,55 @@
       <section id="overview">
         <h1>OpenMat Technical Reference</h1>
         <p>
-          OpenMat is an open-source numerical computing environment and desktop IDE written in C++20.
-          It provides a MATLAB-compatible syntax, column-major matrix engine (Eigen 3.4), interactive 2D/3D
+          OpenMat is an open-source numerical computing environment and desktop IDE written in <strong>C++20</strong>.
+          It provides MATLAB-compatible syntax, a column-major matrix engine (Eigen 3.4), interactive 2D/3D
           visualization (Dear ImGui / ImPlot / OpenGL), dynamic OpenCL &amp; CUDA GPU compute, and FFmpeg media export.
         </p>
         <ul>
           <li><strong>IDE (<code>openmat_ide.exe</code>):</strong> Dockable Editor with syntax highlighting &amp; VS Code-style function hover tooltips, Command Window (<code>fx &gt;&gt;</code>), Workspace &amp; Equations browser, Function Browser (<code>doc</code>), and 2D/3D Figure windows.</li>
           <li><strong>CLI (<code>omat.exe</code>):</strong> Standalone script runner and interactive REPL.</li>
-          <li><strong>Modular CMake Targets:</strong> Independent libraries (<code>openmat_backend</code>, <code>openmat_core</code>, <code>openmat_ide_editor</code>, <code>openmat_ide_plot2d</code>, <code>openmat_ide_plot3d</code>, <code>openmat_ide_media</code>) for fast incremental builds.</li>
+          <li><strong>User Persistence:</strong> Settings and custom scripts are stored in <code>%USERPROFILE%\Documents\OpenMat\</code> (Windows) or <code>~/OpenMat/</code> (POSIX).</li>
         </ul>
       </section>
 
+      <section id="architecture">
+        <h2>2. Modular Architecture</h2>
+        <p>OpenMat is split into independent CMake libraries so modifying a single subsystem only recompiles that module.</p>
+        <div class="svg-wrap">
+          <svg viewBox="0 0 760 210" width="100%" role="img" aria-label="OpenMat modular architecture">
+            <rect x="10" y="140" width="740" height="55" rx="4" class="svg-box"/>
+            <text x="380" y="164" text-anchor="middle" class="svg-title">openmat_backend</text>
+            <text x="380" y="182" text-anchor="middle" class="svg-sub">Dynamic OpenCL.dll | NVIDIA CUDA (nvcuda.dll) | DXGI GPU Enumeration | Multi-Threaded CPU</text>
+
+            <rect x="10" y="75" width="740" height="50" rx="4" class="svg-box"/>
+            <text x="380" y="97" text-anchor="middle" class="svg-title">openmat_core</text>
+            <text x="380" y="114" text-anchor="middle" class="svg-sub">Eigen 3.4 Column-Major Engine | Implicit Expansion | @(x) Equations | Regex | .omat Persistence</text>
+
+            <rect x="10" y="10" width="140" height="50" rx="4" class="svg-box-accent"/>
+            <text x="80" y="32" text-anchor="middle" class="svg-title">omat.exe</text>
+            <text x="80" y="48" text-anchor="middle" class="svg-sub">CLI &amp; REPL</text>
+
+            <rect x="165" y="10" width="135" height="50" rx="4" class="svg-box"/>
+            <text x="232" y="32" text-anchor="middle" class="svg-title">ide_editor</text>
+            <text x="232" y="48" text-anchor="middle" class="svg-sub">Hover &amp; Syntax</text>
+
+            <rect x="315" y="10" width="135" height="50" rx="4" class="svg-box"/>
+            <text x="382" y="32" text-anchor="middle" class="svg-title">ide_plot2d</text>
+            <text x="382" y="48" text-anchor="middle" class="svg-sub">ImPlot 2D</text>
+
+            <rect x="465" y="10" width="135" height="50" rx="4" class="svg-box"/>
+            <text x="532" y="32" text-anchor="middle" class="svg-title">ide_plot3d</text>
+            <text x="532" y="48" text-anchor="middle" class="svg-sub">3D Studio UI</text>
+
+            <rect x="615" y="10" width="135" height="50" rx="4" class="svg-box"/>
+            <text x="682" y="32" text-anchor="middle" class="svg-title">ide_media</text>
+            <text x="682" y="48" text-anchor="middle" class="svg-sub">FFmpeg / MP4</text>
+          </svg>
+        </div>
+      </section>
+
       <section id="downloads">
-        <h2>2. Downloads</h2>
+        <h2>3. Downloads</h2>
         <table>
           <thead>
             <tr><th>Artifact</th><th>Platform</th><th>Contents</th><th>Link</th></tr>
@@ -62,6 +101,12 @@
               <td><a href="https://github.com/Kush-Kelaiya22/OpenMat/releases/tag/v0.2.1">Download v0.2.1</a></td>
             </tr>
             <tr>
+              <td><code>openmat_ide.exe</code> / <code>omat.exe</code></td>
+              <td>Windows x64</td>
+              <td>Standalone IDE &amp; CLI executables</td>
+              <td><a href="https://github.com/Kush-Kelaiya22/OpenMat/releases/tag/v0.2.1">Release Assets</a></td>
+            </tr>
+            <tr>
               <td><code>SHA256SUMS.txt</code></td>
               <td>All</td>
               <td>SHA-256 verification checksums</td>
@@ -72,8 +117,10 @@
       </section>
 
       <section id="quickstart">
-        <h2>3. Quick Start</h2>
-        <pre><code>% Define and plot an equation
+        <h2>4. Quick Start</h2>
+        <div class="code-block">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre><code>% Define and plot an equation
 f = @(x) sin(x) + 0.25*x.^2;
 fplot(f, [-pi, pi]);
 title('Damped Wave'); xlabel('x'); ylabel('f(x)');
@@ -84,34 +131,66 @@ O = [1; 2; 3] * [4, 5];
 
 % Save workspace and equations to disk
 save('my_session.omat');</code></pre>
+        </div>
       </section>
 
       <section id="functions">
-        <h2>4. Function Coverage</h2>
+        <h2>5. Interactive Function Reference</h2>
+        <p>Search by function name, regex pattern (e.g. <code>^reg</code>, <code>plot</code>), or filter by category.</p>
+        <div class="fn-controls">
+          <input id="fnSearch" type="search" placeholder="Search functions (regex supported)..." aria-label="Search functions">
+          <select id="fnCategory" aria-label="Filter by category">
+            <option value="All">All Categories</option>
+            <option value="2D &amp; 3D Visualization">2D &amp; 3D Visualization</option>
+            <option value="Linear Algebra &amp; Solvers">Linear Algebra &amp; Solvers</option>
+            <option value="Vector &amp; Matrix">Vector &amp; Matrix</option>
+            <option value="Math &amp; Statistics">Math &amp; Statistics</option>
+            <option value="Strings &amp; Regex">Strings &amp; Regex</option>
+            <option value="Workspace &amp; Persistence">Workspace &amp; Persistence</option>
+            <option value="System &amp; Timing">System &amp; Timing</option>
+          </select>
+          <span id="fnCount" class="fn-count"></span>
+        </div>
         <table>
           <thead>
-            <tr><th>Category</th><th>Supported Functions</th></tr>
+            <tr><th>Function</th><th>Category</th><th>Signature &amp; Parameters</th><th>Description</th></tr>
+          </thead>
+          <tbody id="fnTableBody"></tbody>
+        </table>
+      </section>
+
+      <section id="shortcuts">
+        <h2>6. Keyboard Shortcuts</h2>
+        <table>
+          <thead>
+            <tr><th>Shortcut</th><th>Action</th><th>Context</th></tr>
           </thead>
           <tbody>
-            <tr><td>Linear Algebra</td><td><code>inv</code>, <code>det</code>, <code>rank</code>, <code>eig</code>, <code>svd</code>, <code>norm</code>, <code>dot</code>, <code>cross</code>, <code>outer</code>, <code>kron</code>, <code>diag</code>, <code>trace</code></td></tr>
-            <tr><td>2D &amp; 3D Plotting</td><td><code>plot</code>, <code>fplot</code>, <code>plot3</code>, <code>surf</code>, <code>mesh</code>, <code>fsurf</code>, <code>peaks</code>, <code>hold</code>, <code>grid</code>, <code>axis</code>, <code>title</code>, <code>xlabel</code>, <code>ylabel</code>, <code>zlabel</code></td></tr>
-            <tr><td>Math &amp; Statistics</td><td><code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>, <code>acos</code>, <code>atan</code>, <code>atan2</code>, <code>exp</code>, <code>log</code>, <code>log10</code>, <code>sqrt</code>, <code>std</code>, <code>var</code>, <code>median</code>, <code>sort</code>, <code>cumsum</code></td></tr>
-            <tr><td>Strings &amp; Regex</td><td><code>regexp</code>, <code>regexpi</code>, <code>regexprep</code>, <code>strcmp</code>, <code>strlength</code>, <code>lower</code>, <code>upper</code></td></tr>
-            <tr><td>Workspace &amp; System</td><td><code>save</code>, <code>load</code>, <code>whos</code>, <code>clear</code>, <code>clc</code>, <code>tic</code>, <code>toc</code>, <code>gpuDevice</code>, <code>help</code>, <code>doc</code></td></tr>
+            <tr><td><code>F1</code></td><td>Keyboard Shortcuts Reference</td><td>Global</td></tr>
+            <tr><td><code>F5</code></td><td>Run active script</td><td>Editor</td></tr>
+            <tr><td><code>F9</code> / <code>Ctrl+Enter</code></td><td>Evaluate selection or current line</td><td>Editor</td></tr>
+            <tr><td><code>F10</code></td><td>Toggle Figure 1 (2D) / Figure 2 (3D)</td><td>Global</td></tr>
+            <tr><td><code>F12</code></td><td>Toggle breakpoint</td><td>Editor</td></tr>
+            <tr><td><code>Ctrl+N</code> / <code>Ctrl+O</code> / <code>Ctrl+S</code></td><td>New / Open / Save script</td><td>Editor</td></tr>
+            <tr><td><code>Ctrl+Z</code> / <code>Ctrl+Y</code></td><td>Undo / Redo</td><td>Editor</td></tr>
+            <tr><td><code>Ctrl+L</code></td><td>Clear Command Window (<code>clc</code>)</td><td>Command Window</td></tr>
           </tbody>
         </table>
       </section>
 
       <section id="build">
-        <h2>5. Build from Source</h2>
-        <pre><code>git clone https://github.com/Kush-Kelaiya22/OpenMat.git
+        <h2>7. Build from Source</h2>
+        <div class="code-block">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre><code>git clone https://github.com/Kush-Kelaiya22/OpenMat.git
 cd OpenMat
 scripts\build.bat</code></pre>
+        </div>
         <p>Requires Visual Studio 2022/2026 (MSVC C++20), CMake 3.25+, and Ninja. All 31 unit and GUI tests run automatically via CTest.</p>
       </section>
 
       <section id="license">
-        <h2>6. License (GNU GPL-3.0)</h2>
+        <h2>8. License (GNU GPL-3.0)</h2>
         <p>
           OpenMat is free software licensed under the <strong>GNU General Public License v3.0</strong>.
           You may use, study, modify, and redistribute it under the terms of GPL-3.0; any modified or
@@ -121,7 +200,7 @@ scripts\build.bat</code></pre>
       </section>
 
       <section id="ai-disclosure">
-        <h2>7. AI Disclosure</h2>
+        <h2>9. AI Disclosure</h2>
         <p>
           OpenMat was developed with the assistance of AI coding agents (Google Antigravity / Gemini)
           for architecture scaffolding, C++20 implementation, refactoring, unit test generation, and documentation.
@@ -131,5 +210,6 @@ scripts\build.bat</code></pre>
       </section>
     </main>
   </div>
+  <script src="app.js"></script>
 </body>
 </html>
