@@ -78,6 +78,8 @@ std::string stripQuotes(const std::string& raw) {
 struct HelpParam {
   std::string name;
   std::string desc;
+  std::string type = "double | matrix";
+  std::string defaultVal = "";
 };
 
 struct HelpEntry {
@@ -2881,6 +2883,24 @@ std::vector<HelpSummary> Session::getHelpCatalog() {
     }
     s.details = e.details;
     if (!e.examples.empty()) s.example = e.examples[0];
+    for (const auto& p : e.params) {
+      HelpParamInfo pi;
+      pi.name = p.name;
+      pi.type = p.type.empty() ? "double | matrix" : p.type;
+      pi.defaultVal = p.defaultVal;
+      pi.desc = p.desc;
+      if (pi.defaultVal.empty()) {
+        if (e.name == "linspace" && (p.name == "N" || p.name == "n")) { pi.type = "int"; pi.defaultVal = "100"; }
+        else if (e.name == "logspace" && p.name == "n") { pi.type = "int"; pi.defaultVal = "50"; }
+        else if (e.name == "peaks" && p.name == "n") { pi.type = "int"; pi.defaultVal = "35"; }
+        else if (e.name == "norm" && p.name == "p") { pi.type = "double | inf"; pi.defaultVal = "2"; }
+        else if (e.name == "fplot" && p.name == "[xmin, xmax]") { pi.type = "double[2]"; pi.defaultVal = "[-5, 5]"; }
+        else if (e.name == "fsurf" && p.name == "[xmin, xmax, ymin, ymax]") { pi.type = "double[4]"; pi.defaultVal = "[-3, 3, -3, 3]"; }
+        else if (e.name == "save" && p.name == "filename") { pi.type = "string"; pi.defaultVal = "'openmat_workspace.omat'"; }
+        else if (e.name == "load" && p.name == "filename") { pi.type = "string"; pi.defaultVal = "'openmat_workspace.omat'"; }
+      }
+      s.params.push_back(std::move(pi));
+    }
     out.push_back(std::move(s));
   }
   return out;
@@ -2914,6 +2934,21 @@ std::vector<HelpSummary> Session::searchHelpRegex(const std::string& pattern) {
     }
   }
   return matches;
+}
+
+bool Session::getFunctionHelp(const std::string& name, HelpSummary& out) {
+  if (name.empty()) return false;
+  std::string lowerName = name;
+  std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), [](unsigned char c) { return (char)::tolower(c); });
+  for (const auto& item : getHelpCatalog()) {
+    std::string itemLower = item.name;
+    std::transform(itemLower.begin(), itemLower.end(), itemLower.begin(), [](unsigned char c) { return (char)::tolower(c); });
+    if (itemLower == lowerName) {
+      out = item;
+      return true;
+    }
+  }
+  return false;
 }
 
 } // namespace openmat

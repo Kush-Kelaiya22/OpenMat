@@ -1,7 +1,9 @@
 #include "editor.hpp"
 #include "ui_helpers.hpp"
+#include "openmat/session.hpp"
 #include <fstream>
 #include <sstream>
+#include <cctype>
 
 namespace openmat::ide {
 
@@ -336,7 +338,64 @@ void CodeEditor::render(const char* title, bool* p_open) {
 
   if (hasFileOpen_) {
     // Render real-time syntax-highlighted editor taking full remaining available space
+    ImVec2 edMin = ImGui::GetCursorScreenPos();
     editor_.Render("CodeEditorArea", avail);
+
+    // VS Code-style rich function hover tooltip
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+      ImVec2 mp = ImGui::GetMousePos();
+      float lineH = ImGui::GetFontSize() + 2.0f;
+      float charW = ImGui::CalcTextSize("M").x;
+      float gutterW = showLineNumbers ? (charW * 5.0f + 16.0f) : 12.0f;
+      int hoverLine = static_cast<int>((mp.y - edMin.y) / std::max(1.0f, lineH));
+      int hoverCol = static_cast<int>((mp.x - edMin.x - gutterW) / std::max(1.0f, charW));
+
+      auto lines = editor_.GetTextLines();
+      if (hoverLine >= 0 && hoverLine < static_cast<int>(lines.size()) && hoverCol >= 0) {
+        const std::string& ln = lines[hoverLine];
+        if (hoverCol < static_cast<int>(ln.size())) {
+          auto isIdChar = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+          if (isIdChar(ln[hoverCol])) {
+            int start = hoverCol;
+            while (start > 0 && isIdChar(ln[start - 1])) start--;
+            int end = hoverCol;
+            while (end + 1 < static_cast<int>(ln.size()) && isIdChar(ln[end + 1])) end++;
+            std::string word = ln.substr(start, end - start + 1);
+
+            openmat::HelpSummary info;
+            if (openmat::Session::getFunctionHelp(word, info)) {
+              ImGui::BeginTooltip();
+              ImGui::PushTextWrapPos(430.0f);
+              ImGui::TextColored(ImVec4(0.35f, 0.72f, 1.0f, 1.0f), "(function) %s", info.name.c_str());
+              ImGui::SameLine();
+              ImGui::TextDisabled("[%s]", info.category.c_str());
+              if (!info.signature.empty()) {
+                ImGui::TextColored(ImVec4(0.86f, 0.90f, 0.96f, 1.0f), "%s", info.signature.c_str());
+              }
+              ImGui::Separator();
+              ImGui::TextWrapped("%s", info.brief.c_str());
+              if (!info.params.empty()) {
+                ImGui::Spacing();
+                ImGui::TextDisabled("Parameters:");
+                for (const auto& p : info.params) {
+                  if (!p.defaultVal.empty()) {
+                    ImGui::BulletText("%s (%s = %s): %s", p.name.c_str(), p.type.c_str(), p.defaultVal.c_str(), p.desc.c_str());
+                  } else {
+                    ImGui::BulletText("%s (%s): %s", p.name.c_str(), p.type.c_str(), p.desc.c_str());
+                  }
+                }
+              }
+              if (!info.example.empty()) {
+                ImGui::Spacing();
+                ImGui::TextDisabled("Example: %s", info.example.c_str());
+              }
+              ImGui::PopTextWrapPos();
+              ImGui::EndTooltip();
+            }
+          }
+        }
+      }
+    }
   } else {
     // Refined empty-state welcome card
     const float cardW = std::min(avail.x - 32.0f, 460.0f);
